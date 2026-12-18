@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dither playground (version 12)</title>
+<meta name="claude:search" content="A browser playground for live dithering of SVG artwork. Add or paste SVG files, drag, resize and rotate them on a full-window artboard that can match the browser window exactly, with a floating toolbar and a floating controls window, both draggable and collapsible, the toolbar as a vertical stack of buttons; switch between Bayer, Atkinson, Floyd–Steinberg, Sierra Lite, noise and threshold dithering, tune cell size, colours and a moving light separately for each layer, with the layout saved privately for each viewer, then copy a self-contained HTML embed for a Webflow page. Black-and-white print-shop look with a red accent, like a bitmap or 1-bit image editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--panel:light-dark(#f6f6f6,#171717);--red:#e4002b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 Archivo,system-ui,sans-serif;overflow:hidden}
+:root{--r:6px}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+@media (pointer:coarse){.b{min-height:38px}.seg button,.ly .nm{min-height:36px}.ib{width:32px;height:36px}input[type=number],input[type=text],textarea{font-size:16px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.fl{position:absolute;z-index:6;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.18)}
+header{top:12px;left:12px;width:172px;overflow:hidden}
+.bh{display:flex;align-items:center;gap:4px;min-height:32px;padding-left:12px;cursor:grab;user-select:none;touch-action:none}
+.bh h1{flex:1}
+.tb{display:flex;flex-direction:column;gap:5px;padding:8px 8px 6px;border-top:1px solid var(--line)}
+h1{margin:0;font-size:13px;line-height:1.2;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .cl{display:flex;flex-wrap:wrap;gap:4px;--claude-height:30px;--claude-radius:6px;--claude-font-family:Archivo,system-ui,sans-serif;--claude-color:var(--ink);--claude-background:var(--bg)}
+header .st{color:var(--mute);padding:2px 4px 0;min-height:18px}
+header .st:empty{display:none}
+header .st.warn{color:var(--red)}
+header .ib{width:32px;height:32px}
+header .ib svg{transition:transform .15s}
+header.col .ib svg{transform:rotate(180deg)}
+header.col .tb{display:none}
+header .sep{height:1px;background:var(--line);margin:0 2px}
+header .acts{flex-direction:column;gap:4px}
+header .acts .b{width:100%;justify-content:flex-start}
+.grab,.grab *{cursor:grabbing!important}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.b{min-height:30px;padding:0 10px;border:1px solid var(--ink);background:transparent;border-radius:var(--r);cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.b:hover{background:var(--panel)}
+.b.p{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.b.p:hover{filter:brightness(1.08)}
+.b[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.b:disabled{opacity:.35;cursor:default}
+</style>
+
+<style>
+main{position:fixed;inset:0;background:var(--panel);overflow:hidden}
+.wrap{position:absolute;inset:0;display:grid;place-items:center}
+.win .stage{outline:0}
+.stage{position:relative;overflow:hidden;background:#fff conic-gradient(#e9e9e9 25%,transparent 0 50%,#e9e9e9 0 75%,transparent 0) 0 0/16px 16px;outline:1px solid var(--line);touch-action:none;user-select:none}
+.stage canvas{position:absolute;left:0;top:0;image-rendering:pixelated}
+.ov{position:absolute;inset:0;cursor:crosshair}
+.ov.mv{cursor:move}
+.sel{position:absolute;border:1px solid var(--red);pointer-events:none}
+.sel i{position:absolute;width:12px;height:12px;background:#fff;border:2px solid var(--red);pointer-events:auto}
+.sel i::after{content:"";position:absolute;inset:-10px}
+.sel i[data-h=nw]{left:-7px;top:-7px;cursor:nwse-resize}.sel i[data-h=ne]{right:-7px;top:-7px;cursor:nesw-resize}
+.sel i[data-h=sw]{left:-7px;bottom:-7px;cursor:nesw-resize}.sel i[data-h=se]{right:-7px;bottom:-7px;cursor:nwse-resize}
+.sel i.rot{left:50%;top:-34px;margin-left:-7px;border-radius:50%;cursor:grab}
+.sel b{position:absolute;left:50%;top:-22px;height:22px;border-left:1px solid var(--red)}
+.guide{position:absolute;background:var(--red);pointer-events:none}
+.gv{top:0;bottom:0;width:1px}.gh{left:0;right:0;height:1px}
+.drop{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--red) 85%,transparent);color:#fff;font-weight:800;pointer-events:none}
+.hint{position:absolute;z-index:4;left:12px;bottom:12px;max-width:calc(100% - 24px);margin:0;display:flex;align-items:center;padding-left:10px;color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:var(--r)}
+.hint span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hint .ib{flex:none}
+.hint kbd{font:inherit;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+</style>
+<main id="work">
+<header class="fl" id="bar" aria-label="Toolbar">
+  <div class="bh" id="barGrip" title="Drag to move, double-click to collapse"><h1>Dither playground</h1>
+  <button class="ib" id="barCol" aria-expanded="true" aria-controls="bar" aria-label="Collapse toolbar" title="Collapse toolbar"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button></div>
+  <div class="tb">
+  <div class="acts">
+    <label class="b" for="file">Add SVG<input id="file" type="file" accept=".svg,image/svg+xml" multiple hidden></label>
+    <button class="b" id="pasteBtn">Paste SVG</button>
+    <button class="b" id="orig" aria-pressed="false" title="Show the artwork without dithering">Original</button>
+    <button class="b" id="anim" aria-pressed="true">Animate</button>
+  </div>
+  <span class="sep"></span>
+  <div class="acts">
+    <button class="b" id="undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+    <button class="b" id="redo" title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
+    <button class="b p" id="exp">Export embed</button>
+  </div>
+  <div class="cl"><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></div>
+  <span class="st" id="saveSt" role="status" aria-live="polite"></span>
+  </div>
+</header>
+    <div class="wrap" id="wrap">
+      <div class="stage" id="stage">
+        <canvas id="cv"></canvas>
+        <div class="ov" id="ov">
+          <div class="guide gv" id="gv" hidden></div><div class="guide gh" id="gh" hidden></div>
+          <div class="sel" id="sel" hidden><b></b><i class="rot" data-h="rot"></i><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
+        </div>
+        <div class="drop" id="drop" hidden>Drop SVG to add</div>
+      </div>
+    </div>
+    <p class="hint" id="hint"><span title="Drag to move, corners to resize, round handle to rotate (Shift snaps 15°). Arrows nudge, Del removes, Ctrl/Cmd+D duplicates. Drop or paste SVG anywhere.">Drag to move · corners resize · round handle rotates (<kbd>Shift</kbd> snaps 15°) · arrows nudge · <kbd>Del</kbd> removes · <kbd>Ctrl/Cmd+D</kbd> duplicates · drop or paste SVG anywhere. Starting layers are samples.</span><button class="ib" id="hintX" aria-label="Hide tips"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></p>
+
+<style>
+aside{top:12px;right:12px;width:min(264px,calc(100% - 24px));overflow:hidden;max-height:calc(100% - 24px);display:flex;flex-direction:column}
+.ph{flex:none;display:flex;align-items:center;gap:4px;min-height:32px;padding-left:12px;cursor:grab;user-select:none;touch-action:none;font-weight:800}
+.ph.grab{cursor:grabbing}
+.ph span{flex:1}
+.ph .ib{width:32px;height:32px}
+.ph .ib svg{transition:transform .15s}
+aside.col .ph .ib svg{transform:rotate(180deg)}
+aside.col .pb{display:none}
+.pb{overflow:auto;overscroll-behavior:contain;padding:0 12px 12px;border-top:1px solid var(--line)}
+h2{font-size:13px;font-weight:800;margin:12px 0 6px;padding-top:10px;border-top:1px solid var(--line)}
+h2:first-child{border-top:0;padding-top:4px;margin-top:8px}
+.row{display:grid;grid-template-columns:74px minmax(0,1fr) 38px;align-items:center;gap:6px;min-height:26px}
+.row label{color:var(--mute)}
+.row output{text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--red);height:18px;margin:0}
+input[type=number],input[type=text],textarea{width:100%;font-size:13px;background:var(--bg);border:1px solid var(--line);padding:4px 7px;border-radius:var(--r)}
+input[type=color]{width:100%;height:26px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:2px;cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.seg button{min-height:26px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);cursor:pointer;text-align:left;padding:0 8px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.seg.s3{grid-template-columns:repeat(5,minmax(0,1fr))}
+.seg.s3 button{text-align:center;padding:0}
+.chk{display:flex;align-items:center;gap:6px;min-height:26px;cursor:pointer}
+.chk input{width:14px;height:14px;margin:0;accent-color:var(--red)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+.two label{color:var(--mute);display:block}
+ul.lys{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--bg)}
+.ly{display:flex;align-items:center;border-top:1px solid var(--line)}
+.ly:first-child{border-top:0}
+.ly.on{box-shadow:inset 3px 0 var(--red)}
+.ly .nm{flex:1;text-align:left;min-height:28px;padding:0 8px;border:0;background:none;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ly.on .nm{font-weight:700}
+.ly.off .nm{color:var(--mute);text-decoration:line-through}
+.ib{width:24px;height:28px;border:0;border-radius:var(--r);background:none;cursor:pointer;color:var(--mute);display:grid;place-items:center;flex:none}
+.ib:hover{color:var(--ink)}
+.ib svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2}
+.empty{padding:10px;color:var(--mute)}
+.note{color:var(--mute);margin:6px 0 0}
+h3{font-size:13px;font-weight:700;margin:12px 0 5px;color:var(--mute)}
+.b.wide{width:100%;justify-content:center;margin-top:10px}
+#selTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+  <aside class="fl" id="panel" aria-label="Controls">
+    <div class="ph" id="ph" title="Drag to move, double-click to collapse"><span>Controls</span><button class="ib" id="colBtn" aria-expanded="true" aria-controls="pb" aria-label="Collapse controls"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button></div>
+    <div class="pb" id="pb">
+    <h2>Layers</h2>
+    <ul class="lys" id="lys"></ul>
+
+    <p class="note" id="noSel">Select a layer on the artboard or in the list to edit its placement, dither, colour and light.</p>
+    <div id="selBox">
+      <h2 id="selTitle">Layer</h2>
+      <div class="two">
+        <div><label for="lx">X</label><input id="lx" type="number" step="1"></div>
+        <div><label for="ly">Y</label><input id="ly" type="number" step="1"></div>
+        <div><label for="lw">Width</label><input id="lw" type="number" step="1" min="4"></div>
+        <div><label for="lr">Rotation °</label><input id="lr" type="number" step="1"></div>
+      </div>
+      <div class="row"><label for="lt">Density</label><input id="lt" type="range" min="0.05" max="1" step="0.01"><output id="ltO"></output></div>
+      <div class="two"><button class="b" id="center">Centre</button><button class="b" id="fit">Fit frame</button></div>
+
+      <h3>Dither</h3>
+      <div class="seg" id="modes"></div>
+      <div id="dSl"></div>
+      <div class="seg" id="srcSeg" style="margin-top:4px"><button data-v="alpha" title="Dither by the outline (alpha)">Shape</button><button data-v="luminance" title="Dither by the artwork's own tones (luminance)">Tones</button></div>
+
+      <h3>Colour</h3>
+      <div class="two">
+        <div><label for="ink">Ink</label><input id="ink" type="color"></div>
+        <div><label for="paper">Paper</label><input id="paper" type="color"></div>
+      </div>
+      <label class="chk"><input id="paperOn" type="checkbox"> Fill off cells with paper</label>
+
+      <h3>Light</h3>
+      <div id="lSl"></div>
+      <label class="chk"><input id="follow" type="checkbox"> Light follows cursor</label>
+      <button class="b wide" id="applyAll">Apply these settings to all layers</button>
+    </div>
+
+    <h2>Frame</h2>
+    <div class="seg s3" id="frames"></div>
+    <div class="two" style="margin-top:8px">
+      <div><label for="fw">Width</label><input id="fw" type="number" min="50" max="4000" step="10"></div>
+      <div><label for="fh">Height</label><input id="fh" type="number" min="50" max="4000" step="10"></div>
+    </div>
+    <div class="two" style="margin-top:6px"><div><label for="bg">Background</label><input id="bg" type="color"></div><div></div></div>
+    <label class="chk"><input id="bgOn" type="checkbox"> Fill background (off = transparent)</label>
+    <p class="note">Window makes the browser window the frame, one unit per CSS pixel, so cell size and placement read exactly as a full-width embed at this width. Frame units become the exported SVG's viewBox; the embed scales with the width of its Webflow container.</p>
+    </div>
+  </aside>
+</main>
+
+<style>
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:16px;z-index:10}
+.card{background:var(--bg);color:var(--ink);width:min(680px,100%);max-height:calc(100% - 32px);overflow:auto;padding:16px;border-radius:10px}
+.card h3{margin:0 0 6px;font-size:13px;font-weight:800;line-height:1.2}
+.card p{margin:0 0 10px;color:var(--mute)}
+.card textarea{height:260px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.meter{height:4px;border-radius:2px;overflow:hidden;background:var(--line);margin:8px 0 4px}
+.meter i{display:block;height:100%;background:var(--ink)}
+.meter.over i{background:var(--red)}
+.cnt{color:var(--mute);margin:0 0 10px}
+.cnt.over{color:var(--red);font-weight:700}
+.foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
+.opts{display:flex;flex-wrap:wrap;gap:4px 18px}
+</style>
+<div class="dlg" id="pasteDlg" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="pT">
+    <h3 id="pT">Paste SVG</h3>
+    <p>Paste the full <code>&lt;svg&gt;…&lt;/svg&gt;</code> markup, for example copied from Illustrator or Figma.</p>
+    <textarea id="pasteTx" spellcheck="false" placeholder="<svg viewBox=…>…</svg>"></textarea>
+    <p class="cnt" id="pErr" hidden></p>
+    <div class="foot"><button class="b" data-close>Cancel</button><button class="b p" id="pasteAdd">Add layer</button></div>
+  </div>
+</div>
+<div class="dlg" id="expDlg" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="eT">
+    <h3 id="eT">Webflow embed</h3>
+    <p>Paste into one Code Embed element. It runs in Preview and on the published site, not on the Designer canvas. Visible layers are merged into one inline SVG that also serves as the no-script fallback.</p>
+    <div class="two" style="margin-bottom:8px"><div><label for="eLabel">Accessible name</label><input id="eLabel" type="text" value="Brandmark"></div><div></div></div>
+    <div class="opts">
+      <label class="chk"><input id="eCols" type="checkbox"> Keep cell count when the embed resizes</label>
+      <label class="chk"><input id="eRound" type="checkbox" checked> Round coordinates to 2 decimals</label>
+    </div>
+    <div class="meter" id="eMeter"><i></i></div>
+    <p class="cnt" id="eCnt"></p>
+    <textarea id="eTx" readonly spellcheck="false"></textarea>
+    <div class="foot"><button class="b" data-close>Close</button><button class="b" id="eSvg">Copy SVG only</button><button class="b p" id="eCopy">Copy embed</button></div>
+  </div>
+</div>
+
+<script>
+{
+/* ---------- shared engine: copied verbatim into the export ---------- */
+const dmBase = function dmBase(px, base, lum) {
+  for (var i = 0, j = 0; i < base.length; i++, j += 4) {
+    var a = px[j + 3] / 255;
+    base[i] = lum ? a * (1 - (0.2126 * px[j] + 0.7152 * px[j + 1] + 0.0722 * px[j + 2]) / 255) : a;
+  }
+};
+const dmCrop = function dmCrop(base, cols, rows) {
+  var x0 = cols, y0 = rows, x1 = -1, y1 = -1, x, y, i = 0;
+  for (y = 0; y < rows; y++) for (x = 0; x < cols; x++, i++) if (base[i] > 0) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return null;
+  var w = x1 - x0 + 1, h = y1 - y0 + 1, b = new Float32Array(w * h);
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) b[y * w + x] = base[(y + y0) * cols + x + x0];
+  return { x0: x0, y0: y0, w: w, h: h, b: b };
+};
+const dmField = function dmField(c, val, cols, rows, sx, sy, t, o) {
+  var R = o.radius * Math.max(cols, rows), inv = 1 / (R * R), cx = sx * cols, cy = sy * rows, ph = t * 0.0016, b = c.b, i = 0, x, y;
+  for (y = 0; y < c.h; y++) {
+    var gy = y + c.y0, dy = gy - cy, ny = gy / rows;
+    for (x = 0; x < c.w; x++, i++) {
+      var bb = b[i];
+      if (bb <= 0) { val[i] = 0; continue; }
+      var gx = x + c.x0, dx = gx - cx, v = o.ambient + o.spot * Math.exp(-(dx * dx + dy * dy) * inv) + o.wave * Math.sin((gx / cols * 5 + ny * 3) * Math.PI - ph);
+      val[i] = bb * (v < 0 ? 0 : v > 1 ? 1 : v);
+    }
+  }
+};
+const dmDither = function dmDither(c, val, out, mode, ink, paper) {
+  var w = c.w, h = c.h, b = c.b, i, x, y, k;
+  var K = { floyd: [1,0,7/16,-1,1,3/16,0,1,5/16,1,1,1/16], atkinson: [1,0,.125,2,0,.125,-1,1,.125,0,1,.125,1,1,.125,0,2,.125], sierra: [1,0,.5,-1,1,.25,0,1,.25] }[mode];
+  if (!K) {
+    var n = mode === 'bayer2' ? 2 : mode === 'bayer4' ? 4 : 8, C = dmDither.c || (dmDither.c = {}), T = C[n];
+    if (!T) {
+      var M = [0];
+      for (var s = 1; s < n; s *= 2) {
+        var ww = 2 * s, N = new Array(ww * ww);
+        for (y = 0; y < s; y++) for (x = 0; x < s; x++) {
+          var m = M[y * s + x] * 4;
+          N[y * ww + x] = m; N[y * ww + x + s] = m + 2; N[(y + s) * ww + x] = m + 3; N[(y + s) * ww + x + s] = m + 1;
+        }
+        M = N;
+      }
+      T = C[n] = M.map(function (q) { return (q + 0.5) / (n * n); });
+    }
+    for (y = 0, i = 0; y < h; y++) for (x = 0; x < w; x++, i++) {
+      if (b[i] <= 0) { out[i] = 0; continue; }
+      var gx = x + c.x0, gy = y + c.y0, th;
+      if (mode === 'threshold') th = 0.5;
+      else if (mode === 'noise') { th = Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453; th -= Math.floor(th); }
+      else th = T[(gy % n) * n + (gx % n)];
+      out[i] = val[i] > th ? ink : paper;
+    }
+    return;
+  }
+  for (y = 0, i = 0; y < h; y++) for (x = 0; x < w; x++, i++) {
+    if (b[i] <= 0) { out[i] = 0; continue; }
+    var old = val[i], on = old >= 0.5, e = old - (on ? 1 : 0);
+    out[i] = on ? ink : paper;
+    for (k = 0; k < K.length; k += 3) {
+      var nx = x + K[k], ny = y + K[k + 1];
+      if (nx >= 0 && nx < w && ny < h) val[ny * w + nx] += e * K[k + 2];
+    }
+  }
+};
+/* ---------- embed runtime (exported only, never run here) ---------- */
+const dmRuntime = function dmRuntime() {
+  var probe = document.createElement('canvas'); probe.width = probe.height = 1;
+  var pctx = probe.getContext('2d', { willReadFrequently: true });
+  function toU32(css) {
+    pctx.clearRect(0, 0, 1, 1); pctx.fillStyle = '#000'; pctx.fillStyle = css; pctx.fillRect(0, 0, 1, 1);
+    return new Uint32Array(pctx.getImageData(0, 0, 1, 1).data.buffer)[0];
+  }
+  function num(v, d) { v = parseFloat(v); return isNaN(v) ? d : v; }
+  function opts(d) {
+    return { pixel: Math.max(1, num(d.pixel, 4)), mode: d.mode || 'bayer8', ink: toU32(d.ink || '#111'), paper: toU32(d.paper || 'transparent'),
+      ambient: num(d.ambient, 0.5), spot: num(d.spot, 0.5), radius: num(d.radius, 0.35), wave: num(d.wave, 0.08), speed: num(d.speed, 1),
+      lum: d.source === 'luminance', interactive: d.interactive !== 'false', sx: 0.5, sy: 0.5 };
+  }
+  var reduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  function init(el) {
+    el.setAttribute('data-dm', '');
+    var svg = el.querySelector('svg'); if (!svg) return;
+    var vb = svg.viewBox && svg.viewBox.baseVal, aw = (vb && vb.width) || 300, ah = (vb && vb.height) || 150;
+    var nodes = [].filter.call(svg.children, function (n) { return n.hasAttribute('data-mode'); });
+    var L = [], pending = nodes.length || 1;
+    function done() { if (--pending === 0) start(el, L, aw, ah); }
+    function mk(node, data) {
+      var c = node === svg ? svg.cloneNode(true) : svg.cloneNode(false);
+      if (node !== svg) c.appendChild(node.cloneNode(true));
+      c.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); c.setAttribute('width', aw); c.setAttribute('height', ah);
+      var o = opts(data); o.img = new Image(); L.push(o);
+      o.img.onload = done; o.img.onerror = function () { console.warn('[dither-mark] layer failed to load', node); done(); };
+      o.img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(c));
+    }
+    if (nodes.length) nodes.forEach(function (n) { mk(n, n.dataset); }); else mk(svg, el.dataset);
+  }
+  function start(el, L, aw, ah) {
+    L = L.filter(function (o) { return o.img.naturalWidth; }); if (!L.length) return;
+    if (!el.style.height) el.style.aspectRatio = aw + ' / ' + ah;
+    var cv = document.createElement('canvas'); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', el.dataset.label || 'Logo');
+    var ctx = cv.getContext('2d'), src = document.createElement('canvas'), sctx = src.getContext('2d', { willReadFrequently: true });
+    var bg = el.dataset.bg || '', ref = num(el.dataset.ref, 0), W = 0, H = 0, tx = 0.5, ty = 0.5, hover = false, visible = true, raf = 0, t0 = performance.now();
+    L.forEach(function (o) { o.buf = document.createElement('canvas'); o.bctx = o.buf.getContext('2d'); });
+    function raster() {
+      var r = el.getBoundingClientRect(); if (!r.width || !r.height) return false;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = Math.round(r.width * dpr); H = Math.round(r.height * dpr);
+      cv.width = W; cv.height = H; cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px';
+      var sc = Math.min(r.width / aw, r.height / ah), ox = (r.width - aw * sc) / 2, oy = (r.height - ah * sc) / 2;
+      for (var j = 0; j < L.length; j++) {
+        var o = L[j], cpx = ref ? o.pixel * r.width / ref : o.pixel;
+        o.cell = Math.max(1, Math.round(cpx * dpr)); o.cols = Math.ceil(W / o.cell); o.rows = Math.ceil(H / o.cell);
+        var g = dpr / o.cell; src.width = o.cols; src.height = o.rows;
+        sctx.clearRect(0, 0, o.cols, o.rows); sctx.drawImage(o.img, ox * g, oy * g, aw * sc * g, ah * sc * g);
+        var px; try { px = sctx.getImageData(0, 0, o.cols, o.rows).data; } catch (e) { console.warn('[dither-mark] canvas tainted', e); return false; }
+        var base = new Float32Array(o.cols * o.rows); dmBase(px, base, o.lum); o.c = dmCrop(base, o.cols, o.rows);
+        if (o.c) { o.val = new Float32Array(o.c.w * o.c.h); o.buf.width = o.c.w; o.buf.height = o.c.h; o.out = o.bctx.createImageData(o.c.w, o.c.h); o.out32 = new Uint32Array(o.out.data.buffer); }
+      }
+      return true;
+    }
+    function frame(now) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+      if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H); }
+      ctx.imageSmoothingEnabled = false;
+      for (var j = 0; j < L.length; j++) {
+        var o = L[j]; if (!o.c) continue;
+        var t = (now - t0) * o.speed, ax = tx, ay = ty;
+        if (!hover || !o.interactive) { ax = 0.5 + 0.32 * Math.sin(t * 0.00041); ay = 0.5 + 0.26 * Math.sin(t * 0.00057 + 1.3); }
+        o.sx += (ax - o.sx) * 0.12; o.sy += (ay - o.sy) * 0.12;
+        dmField(o.c, o.val, o.cols, o.rows, o.sx, o.sy, t, o); dmDither(o.c, o.val, o.out32, o.mode, o.ink, o.paper);
+        o.bctx.putImageData(o.out, 0, 0); ctx.drawImage(o.buf, o.c.x0 * o.cell, o.c.y0 * o.cell, o.c.w * o.cell, o.c.h * o.cell);
+      }
+    }
+    function loop(now) { frame(now); raf = requestAnimationFrame(loop); }
+    function run() {
+      cancelAnimationFrame(raf); raf = 0;
+      if (reduce.matches) { tx = 0.5; ty = 0.4; hover = true; L.forEach(function (o) { o.sx = 0.5; o.sy = 0.4; }); frame(t0); hover = false; return; }
+      frame(performance.now()); if (visible) raf = requestAnimationFrame(loop);
+    }
+    if (!raster()) return;
+    el.insertBefore(cv, el.firstChild); el.classList.add('is-live'); run();
+    var pend = 0;
+    if (window.ResizeObserver) new ResizeObserver(function () { if (pend) return; pend = requestAnimationFrame(function () { pend = 0; if (raster()) run(); }); }).observe(el);
+    if (window.IntersectionObserver) new IntersectionObserver(function (en) { visible = en[0].isIntersecting; run(); }).observe(el);
+    if (reduce.addEventListener) reduce.addEventListener('change', run);
+    el.addEventListener('pointermove', function (e) {
+      var r = el.getBoundingClientRect(); tx = (e.clientX - r.left) / r.width; ty = (e.clientY - r.top) / r.height; hover = true;
+      if (reduce.matches) { L.forEach(function (o) { if (o.interactive) { o.sx = tx; o.sy = ty; } }); frame(performance.now()); }
+    });
+    el.addEventListener('pointerleave', function () { hover = false; });
+  }
+  function scan() { var els = document.querySelectorAll('.dither-mark:not([data-dm])'); for (var i = 0; i < els.length; i++) init(els[i]); }
+  window.__ditherMark = scan;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan); else scan();
+};
+
+/* ---------- playground ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2 = n => +(+n).toFixed(2);
+const MODES = [['bayer2','Bayer 2×2'],['bayer4','Bayer 4×4'],['bayer8','Bayer 8×8'],['atkinson','Atkinson'],['floyd','Floyd','Floyd–Steinberg'],['sierra','Sierra Lite'],['noise','Noise'],['threshold','Threshold']];
+const DSL = [['pixel','Cell size',1,16,1]];
+const LSL = [['ambient','Base',0,1,.01],['spot','Boost',0,1,.01],['radius','Radius',.05,1,.01],['wave','Ripple',0,.3,.01],['speed','Speed',0,3,.05]];
+const FRAMES = [['Window',0,0],['1:1',1000,1000],['3:2',1200,800],['16:9',1600,900],['3:1',1500,500]];
+const DEF = { mode: 'bayer8', pixel: 4, ink: '#111111', paper: '#ffffff', paperOn: false, source: 'alpha', ambient: .45, spot: .55, radius: .35, wave: .08, speed: 1, follow: true };
+const KEY = 'dither-playground-archive-v12';
+const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+
+const SAMPLE_MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><circle cx="120" cy="96" r="64"/><rect x="28" y="152" width="184" height="18" rx="9"/><rect x="52" y="182" width="136" height="18" rx="9"/><rect x="78" y="212" width="84" height="18" rx="9"/></svg>';
+const SAMPLE_BAND = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 120"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#000" stop-opacity="0"/></linearGradient></defs><rect width="600" height="120" rx="60" fill="url(#g)"/></svg>';
+
+let S = { frame: { w: 1200, h: 800, win: true }, bg: { on: false, c: '#ffffff' }, layers: [], sel: null, seq: 0 };
+const imgs = new Map(), RT = new Map();
+let anim = !reduceMQ.matches, orig = false;
+
+/* older saves kept one global dither setting: give each layer a copy */
+function migrate(o) {
+  if (!o.bg) o.bg = o.set ? { on: !!o.set.paperOn, c: o.set.paper || '#ffffff' } : { on: false, c: '#ffffff' };
+  (o.layers || []).forEach(l => { if (!l.d) l.d = Object.assign({}, DEF, o.set || {}, { paperOn: false }); });
+  if (o.frame && o.frame.win === undefined) o.frame.win = true;
+  delete o.set; return o;
+}
+
+/* svg import: sanitise, namespace ids and classes per layer */
+function prep(text, pid) {
+  const doc = new DOMParser().parseFromString(text.trim(), 'image/svg+xml');
+  const svg = doc.documentElement;
+  if (doc.querySelector('parsererror') || !svg || svg.localName !== 'svg') throw new Error('That is not valid SVG markup.');
+  doc.querySelectorAll('script,foreignObject').forEach(n => n.remove());
+  const all = [svg, ...svg.querySelectorAll('*')], ids = [], cls = new Set();
+  for (const n of all) {
+    for (const a of [...n.attributes]) {
+      if (/^on/i.test(a.name) || (/href$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) n.removeAttribute(a.name);
+    }
+    if (n.id) ids.push(n.id);
+    const c = n.getAttribute('class'); if (c) c.split(/\s+/).filter(Boolean).forEach(t => cls.add(t));
+  }
+  const rx = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const n of all) {
+    if (n.id) n.id = pid + '-' + n.id;
+    const c = n.getAttribute('class'); if (c) n.setAttribute('class', c.split(/\s+/).filter(Boolean).map(t => pid + '-' + t).join(' '));
+    for (const a of [...n.attributes]) {
+      let v = a.value, nv = v;
+      for (const id of ids) nv = nv.replace(new RegExp('url\\(\\s*([\'"]?)#' + rx(id) + '\\1\\s*\\)', 'g'), 'url(#' + pid + '-' + id + ')');
+      if (/href$/i.test(a.name) && nv.startsWith('#') && ids.includes(nv.slice(1))) nv = '#' + pid + '-' + nv.slice(1);
+      if (nv !== v) n.setAttribute(a.name, nv);
+    }
+  }
+  doc.querySelectorAll('style').forEach(st => {
+    let t = st.textContent;
+    for (const c of cls) t = t.replace(new RegExp('\\.' + rx(c) + '(?![\\w-])', 'g'), '.' + pid + '-' + c);
+    for (const id of ids) t = t.replace(new RegExp('#' + rx(id) + '(?![\\w-])', 'g'), '#' + pid + '-' + id);
+    st.textContent = t;
+  });
+  let vw, vh; const vb = svg.getAttribute('viewBox');
+  if (vb) { const p = vb.trim().split(/[\s,]+/).map(Number); vw = p[2]; vh = p[3]; }
+  else { vw = parseFloat(svg.getAttribute('width')) || 100; vh = parseFloat(svg.getAttribute('height')) || 100; svg.setAttribute('viewBox', `0 0 ${vw} ${vh}`); }
+  if (!(vw > 0 && vh > 0)) throw new Error('The SVG needs a viewBox or a width and height.');
+  ['width', 'height', 'x', 'y'].forEach(a => svg.removeAttribute(a));
+  return { svg: new XMLSerializer().serializeToString(svg), vw, vh };
+}
+function loadImg(l) {
+  const im = new Image();
+  im.onload = () => kick();
+  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(l.svg.replace(/^<svg\b/, `<svg width="${l.vw}" height="${l.vh}"`));
+  imgs.set(l.id, { im, svg: l.svg });
+}
+function img(l) { const r = imgs.get(l.id); if (!r || r.svg !== l.svg) loadImg(l); return imgs.get(l.id).im; }
+
+function addLayer(text, name, opt = {}) {
+  const id = 'L' + (++S.seq);
+  const p = prep(text, id);
+  const W = S.frame.w, H = S.frame.h, from = cur() || S.layers[S.layers.length - 1];
+  let w = W * .5; if (w * p.vh / p.vw > H * .7) w = H * .7 * p.vw / p.vh;
+  const d = Object.assign({}, DEF, from ? from.d : {}, opt.d || {});
+  const l = Object.assign({ id, name: name || 'Pasted SVG ' + S.seq, svg: p.svg, vw: p.vw, vh: p.vh, x: W / 2, y: H / 2, w, rot: 0, tone: 1, hidden: false }, opt, { d });
+  S.layers.push(l); S.sel = id; return l;
+}
+const cur = () => S.layers.find(l => l.id === S.sel);
+
+/* history + persistence */
+const hist = []; let hi = -1;
+const snap = () => JSON.stringify({ frame: S.frame, bg: S.bg, layers: S.layers, sel: S.sel, seq: S.seq });
+function commit() {
+  const s = snap(); if (hist[hi] === s) return;
+  hist.length = hi + 1; hist.push(s); if (hist.length > 120) hist.shift(); hi = hist.length - 1;
+  scheduleSave();
+  syncUI();
+}
+function restore(s) { const o = migrate(JSON.parse(s)); S.frame = o.frame; S.bg = o.bg; S.layers = o.layers; S.sel = o.sel; S.seq = o.seq || S.layers.length; layout(); syncUI(); }
+function undo() { if (hi > 0) { hi--; restore(hist[hi]); } }
+function redo() { if (hi < hist.length - 1) { hi++; restore(hist[hi]); } }
+
+/* stage geometry */
+const work = $('work'), stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d'), ov = $('ov');
+const src = document.createElement('canvas'), sctx = src.getContext('2d', { willReadFrequently: true });
+const probe = document.createElement('canvas'); probe.width = probe.height = 1; const pctx = probe.getContext('2d', { willReadFrequently: true });
+function u32(css) { pctx.clearRect(0, 0, 1, 1); pctx.fillStyle = '#000'; pctx.fillStyle = css; pctx.fillRect(0, 0, 1, 1); return new Uint32Array(pctx.getImageData(0, 0, 1, 1).data.buffer)[0]; }
+let k = 1, dpr = 1, DW = 1, DH = 1, resizeSave = 0;
+
+function layout() {
+  const wrap = $('wrap'), win = !!S.frame.win;
+  work.classList.toggle('win', win);
+  if (win) {
+    const nw = Math.max(50, Math.round(work.clientWidth)), nh = Math.max(50, Math.round(work.clientHeight));
+    if (nw !== S.frame.w || nh !== S.frame.h) {
+      const rw = nw / S.frame.w, rh = nh / S.frame.h;
+      S.layers.forEach(l => { l.x *= rw; l.y *= rh; l.w *= rw; });
+      S.frame.w = nw; S.frame.h = nh;
+      $('fw').value = nw; $('fh').value = nh; fillSel();
+      clearTimeout(resizeSave); resizeSave = setTimeout(scheduleSave, 400);
+    }
+  }
+  const W = S.frame.w, H = S.frame.h, pad = win ? 0 : 24;
+  wrap.style.padding = pad + 'px';
+  const aw = wrap.clientWidth - 2 * pad, ah = wrap.clientHeight - 2 * pad;
+  const dw = win ? W : Math.max(120, Math.min(aw, ah * W / H));
+  k = dw / W; stage.style.width = dw + 'px'; stage.style.height = dw * H / W + 'px';
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  DW = Math.round(dw * dpr); DH = Math.round(dw * H / W * dpr);
+  cv.width = DW; cv.height = DH; cv.style.width = dw + 'px'; cv.style.height = dw * H / W + 'px';
+  drawSel(); kick();
+}
+function drawLayer(c, l, g) {
+  const im = img(l); if (!im.complete || !im.naturalWidth) return false;
+  const h = l.w * l.vh / l.vw;
+  c.setTransform(g, 0, 0, g, 0, 0); c.translate(l.x, l.y); c.rotate(l.rot * Math.PI / 180);
+  c.globalAlpha = l.tone; c.drawImage(im, -l.w / 2, -h / 2, l.w, h); c.globalAlpha = 1;
+  c.setTransform(1, 0, 0, 1, 0, 0); return true;
+}
+
+/* per-layer raster, cached until its placement or cell settings change */
+function rt(l) {
+  let r = RT.get(l.id);
+  if (!r) { r = { key: '', t: 0, sx: .5, sy: .5, buf: document.createElement('canvas') }; r.bctx = r.buf.getContext('2d'); RT.set(l.id, r); }
+  const im = img(l), ok = im.complete && im.naturalWidth > 0;
+  const key = [l.x, l.y, l.w, l.rot, l.tone, l.d.pixel, l.d.source, DW, DH, k, ok].join('|');
+  if (key !== r.key) {
+    r.key = ok ? key : '';
+    r.cell = Math.max(1, Math.round(l.d.pixel * dpr)); r.cols = Math.ceil(DW / r.cell); r.rows = Math.ceil(DH / r.cell);
+    src.width = r.cols; src.height = r.rows; sctx.clearRect(0, 0, r.cols, r.rows);
+    r.c = null;
+    if (ok && drawLayer(sctx, l, k * dpr / r.cell)) {
+      const base = new Float32Array(r.cols * r.rows);
+      dmBase(sctx.getImageData(0, 0, r.cols, r.rows).data, base, l.d.source === 'luminance');
+      r.c = dmCrop(base, r.cols, r.rows);
+      if (r.c) { r.val = new Float32Array(r.c.w * r.c.h); r.buf.width = r.c.w; r.buf.height = r.c.h; r.out = r.bctx.createImageData(r.c.w, r.c.h); r.out32 = new Uint32Array(r.out.data.buffer); }
+    }
+  }
+  if (r.inkS !== l.d.ink) { r.inkS = l.d.ink; r.ink = u32(l.d.ink); }
+  if (r.papS !== l.d.paper) { r.papS = l.d.paper; r.pap = u32(l.d.paper); }
+  return r;
+}
+
+/* render loop */
+let last = 0, raf = 0, tx = .5, ty = .5, hover = false;
+function render(now) {
+  raf = 0;
+  const dt = last ? Math.min(64, now - last) : 16; last = now;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, DW, DH);
+  if (S.bg.on) { ctx.fillStyle = S.bg.c; ctx.fillRect(0, 0, DW, DH); }
+  let settling = false;
+  if (orig) {
+    ctx.imageSmoothingEnabled = true;
+    S.layers.forEach(l => { if (!l.hidden) drawLayer(ctx, l, k * dpr); });
+  } else {
+    ctx.imageSmoothingEnabled = false;
+    for (const l of S.layers) {
+      if (l.hidden) continue;
+      const d = l.d, r = rt(l); if (!r.c) continue;
+      if (anim) r.t += dt * d.speed;
+      let ax = tx, ay = ty;
+      if (!hover || !d.follow) { ax = .5 + .32 * Math.sin(r.t * .00041); ay = .5 + .26 * Math.sin(r.t * .00057 + 1.3); }
+      r.sx += (ax - r.sx) * .12; r.sy += (ay - r.sy) * .12;
+      if (Math.abs(ax - r.sx) + Math.abs(ay - r.sy) > .001) settling = true;
+      dmField(r.c, r.val, r.cols, r.rows, r.sx, r.sy, r.t, d);
+      dmDither(r.c, r.val, r.out32, d.mode, r.ink, d.paperOn ? r.pap : 0);
+      r.bctx.putImageData(r.out, 0, 0);
+      ctx.drawImage(r.buf, r.c.x0 * r.cell, r.c.y0 * r.cell, r.c.w * r.cell, r.c.h * r.cell);
+    }
+  }
+  if ((anim && !document.hidden) || settling) kick();
+}
+function kick() { if (!raf) raf = requestAnimationFrame(render); }
+
+/* selection overlay + direct manipulation */
+const selEl = $('sel');
+function drawSel() {
+  const l = cur();
+  if (!l || l.hidden) { selEl.hidden = true; return; }
+  const h = l.w * l.vh / l.vw;
+  selEl.hidden = false;
+  Object.assign(selEl.style, { left: (l.x - l.w / 2) * k + 'px', top: (l.y - h / 2) * k + 'px', width: l.w * k + 'px', height: h * k + 'px', transform: `rotate(${l.rot}deg)` });
+}
+function hit(px, py) {
+  for (let i = S.layers.length - 1; i >= 0; i--) {
+    const l = S.layers[i]; if (l.hidden) continue;
+    const h = l.w * l.vh / l.vw, a = -l.rot * Math.PI / 180, dx = px - l.x, dy = py - l.y;
+    const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+    if (Math.abs(lx) <= l.w / 2 && Math.abs(ly) <= h / 2) return l;
+  }
+  return null;
+}
+const pt = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k, r]; };
+let drag = null;
+ov.addEventListener('pointerdown', e => {
+  if (e.button) return;
+  const [px, py] = pt(e), h = e.target.dataset && e.target.dataset.h;
+  let l = cur();
+  if (h && l) drag = { m: h, l, px, py, x: l.x, y: l.y, w: l.w, rot: l.rot, d0: Math.hypot(px - l.x, py - l.y) || 1 };
+  else {
+    l = hit(px, py); S.sel = l ? l.id : null;
+    drag = l ? { m: 'move', l, px, py, x: l.x, y: l.y } : null;
+    syncUI();
+  }
+  if (drag) { ov.setPointerCapture(e.pointerId); drag.moved = false; }
+});
+ov.addEventListener('pointermove', e => {
+  const [px, py, r] = pt(e);
+  tx = px * k / r.width; ty = py * k / r.height; hover = true; kick();
+  if (!drag) { ov.classList.toggle('mv', !!hit(px, py)); return; }
+  const l = drag.l; drag.moved = true;
+  let gx = false, gy = false;
+  if (drag.m === 'move') {
+    l.x = drag.x + px - drag.px; l.y = drag.y + py - drag.py;
+    if (Math.abs(l.x - S.frame.w / 2) * k < 6) { l.x = S.frame.w / 2; gx = true; }
+    if (Math.abs(l.y - S.frame.h / 2) * k < 6) { l.y = S.frame.h / 2; gy = true; }
+  } else if (drag.m === 'rot') {
+    let a = Math.atan2(py - l.y, px - l.x) * 180 / Math.PI + 90;
+    if (e.shiftKey) a = Math.round(a / 15) * 15;
+    l.rot = ((a + 540) % 360) - 180;
+  } else {
+    l.w = Math.max(4, drag.w * Math.hypot(px - l.x, py - l.y) / drag.d0);
+  }
+  $('gv').hidden = !gx; $('gh').hidden = !gy;
+  if (gx) $('gv').style.left = S.frame.w / 2 * k + 'px';
+  if (gy) $('gh').style.top = S.frame.h / 2 * k + 'px';
+  drawSel(); fillPos(); kick();
+});
+const endDrag = () => { if (drag && drag.moved) commit(); drag = null; $('gv').hidden = $('gh').hidden = true; };
+ov.addEventListener('pointerup', endDrag);
+ov.addEventListener('pointercancel', endDrag);
+ov.addEventListener('pointerleave', () => { hover = false; kick(); });
+
+/* layer list */
+const ICON = {
+  eye: '<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  off: '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.8 8.4 2 12 2 12s4 7 10 7a10 10 0 0 0 5.4-1.6"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+  dn: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+  dup: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M16 4H4v12"/></svg>',
+  del: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg>'
+};
+const modeName = v => { const m = MODES.find(m => m[0] === v) || ['', '']; return m[2] || m[1]; };
+function renderLayers() {
+  const ls = [...S.layers].reverse();
+  $('lys').innerHTML = ls.length ? ls.map(l => `<li class="ly${l.id === S.sel ? ' on' : ''}${l.hidden ? ' off' : ''}" data-id="${l.id}">
+    <button class="nm" data-a="pick" title="${esc(l.name)} · ${esc(modeName(l.d.mode))}, ${l.d.pixel} px">${esc(l.name)}</button>
+    <button class="ib" data-a="vis" aria-label="${l.hidden ? 'Show' : 'Hide'} ${esc(l.name)}">${l.hidden ? ICON.off : ICON.eye}</button>
+    <button class="ib" data-a="up" aria-label="Move up">${ICON.up}</button>
+    <button class="ib" data-a="dn" aria-label="Move down">${ICON.dn}</button>
+    <button class="ib" data-a="dup" aria-label="Duplicate">${ICON.dup}</button>
+    <button class="ib" data-a="del" aria-label="Delete">${ICON.del}</button></li>`).join('')
+    : '<li class="empty">No layers yet. Add, paste or drop an SVG.</li>';
+}
+$('lys').addEventListener('click', e => {
+  const b = e.target.closest('button'), li = e.target.closest('li[data-id]'); if (!b || !li) return;
+  const i = S.layers.findIndex(l => l.id === li.dataset.id), l = S.layers[i], a = b.dataset.a;
+  if (a === 'pick') { S.sel = l.id; syncUI(); return; }
+  if (a === 'vis') l.hidden = !l.hidden;
+  if (a === 'up' && i < S.layers.length - 1) S.layers.splice(i + 1, 0, S.layers.splice(i, 1)[0]);
+  if (a === 'dn' && i > 0) S.layers.splice(i - 1, 0, S.layers.splice(i, 1)[0]);
+  if (a === 'dup') dup(l);
+  if (a === 'del') { S.layers.splice(i, 1); if (S.sel === l.id) S.sel = null; }
+  commit(); kick();
+});
+function dup(l) {
+  const id = 'L' + (++S.seq), p = prep(l.svg.replace(new RegExp(l.id + '-', 'g'), ''), id);
+  const c = Object.assign({}, l, { id, svg: p.svg, name: l.name + ' copy', x: l.x + 20, y: l.y + 20, d: Object.assign({}, l.d) });
+  S.layers.splice(S.layers.indexOf(l) + 1, 0, c); S.sel = id;
+}
+
+/* selected-layer controls: placement + its own dither, colour and light */
+const slider = ([key, label, min, max, step]) => `<div class="row"><label for="s-${key}">${label}</label><input id="s-${key}" data-k="${key}" type="range" min="${min}" max="${max}" step="${step}"><output id="o-${key}"></output></div>`;
+$('dSl').innerHTML = DSL.map(slider).join('');
+$('lSl').innerHTML = LSL.map(slider).join('');
+$('modes').innerHTML = MODES.map(([v, t, full]) => `<button data-v="${v}"${full ? ` title="${full}"` : ''}>${t}</button>`).join('');
+const fmt = (key, v) => key === 'pixel' ? v + ' px' : key === 'speed' ? f2(v) + '×' : Math.round(v * 100) + '%';
+function fillPos() {
+  const l = cur(); if (!l) return;
+  const set = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  set('lx', Math.round(l.x)); set('ly', Math.round(l.y)); set('lw', Math.round(l.w)); set('lr', Math.round(l.rot)); set('lt', l.tone);
+  $('ltO').textContent = Math.round(l.tone * 100) + '%';
+}
+function fillSel() {
+  const l = cur(); $('selBox').hidden = !l; $('noSel').hidden = !!l; if (!l) return;
+  const d = l.d;
+  $('selTitle').textContent = l.name;
+  fillPos();
+  document.querySelectorAll('input[data-k]').forEach(inp => { inp.value = d[inp.dataset.k]; $('o-' + inp.dataset.k).textContent = fmt(inp.dataset.k, d[inp.dataset.k]); });
+  $('modes').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === d.mode));
+  $('srcSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === d.source));
+  $('ink').value = d.ink; $('paper').value = d.paper; $('paperOn').checked = d.paperOn; $('follow').checked = d.follow;
+}
+[['lx', 'x'], ['ly', 'y'], ['lw', 'w'], ['lr', 'rot'], ['lt', 'tone']].forEach(([id, key]) => {
+  $(id).addEventListener('input', () => { const l = cur(), v = parseFloat($(id).value); if (!l || isNaN(v)) return; l[key] = key === 'w' ? Math.max(4, v) : v; drawSel(); if (key === 'tone') $('ltO').textContent = Math.round(v * 100) + '%'; kick(); });
+  $(id).addEventListener('change', commit);
+});
+$('center').onclick = () => { const l = cur(); if (!l) return; l.x = S.frame.w / 2; l.y = S.frame.h / 2; commit(); };
+$('fit').onclick = () => { const l = cur(); if (!l) return; l.rot = 0; l.x = S.frame.w / 2; l.y = S.frame.h / 2; l.w = Math.min(S.frame.w, S.frame.h * l.vw / l.vh); commit(); };
+document.querySelectorAll('input[data-k]').forEach(inp => {
+  inp.addEventListener('input', () => { const l = cur(); if (!l) return; const key = inp.dataset.k; l.d[key] = +inp.value; $('o-' + key).textContent = fmt(key, +inp.value); kick(); });
+  inp.addEventListener('change', commit);
+});
+$('modes').addEventListener('click', e => { const b = e.target.closest('button'), l = cur(); if (!b || !l) return; l.d.mode = b.dataset.v; commit(); });
+$('srcSeg').addEventListener('click', e => { const b = e.target.closest('button'), l = cur(); if (!b || !l) return; l.d.source = b.dataset.v; commit(); });
+['ink', 'paper'].forEach(id => {
+  $(id).addEventListener('input', () => { const l = cur(); if (!l) return; l.d[id] = $(id).value; kick(); });
+  $(id).addEventListener('change', commit);
+});
+$('paperOn').addEventListener('change', () => { const l = cur(); if (!l) return; l.d.paperOn = $('paperOn').checked; commit(); });
+$('follow').addEventListener('change', () => { const l = cur(); if (!l) return; l.d.follow = $('follow').checked; commit(); });
+$('applyAll').onclick = () => {
+  const l = cur(); if (!l) return;
+  S.layers.forEach(o => { if (o !== l) o.d = Object.assign({}, l.d); });
+  commit(); const b = $('applyAll'), t = b.textContent; b.textContent = 'Applied to ' + (S.layers.length - 1) + ' other layer' + (S.layers.length === 2 ? '' : 's'); setTimeout(() => b.textContent = t, 1400);
+};
+
+/* frame + background (whole artboard) */
+$('frames').innerHTML = FRAMES.map(([t, w, h]) => `<button data-w="${w}" data-h="${h}">${t}</button>`).join('');
+$('frames').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; +b.dataset.w ? setFrame(+b.dataset.w, +b.dataset.h) : setFrame(work.clientWidth, work.clientHeight, true); });
+function setFrame(w, h, win) {
+  const ow = S.frame.w, oh = S.frame.h;
+  w = Math.round(Math.min(8000, Math.max(50, w || ow))); h = Math.round(Math.min(8000, Math.max(50, h || oh)));
+  S.layers.forEach(l => { l.x = l.x / ow * w; l.y = l.y / oh * h; });
+  S.frame = { w, h, win: !!win }; layout(); commit();
+}
+$('fw').addEventListener('change', () => setFrame(+$('fw').value, S.frame.h));
+$('fh').addEventListener('change', () => setFrame(S.frame.w, +$('fh').value));
+$('bg').addEventListener('input', () => { S.bg.c = $('bg').value; kick(); });
+$('bg').addEventListener('change', commit);
+$('bgOn').addEventListener('change', () => { S.bg.on = $('bgOn').checked; commit(); });
+$('orig').onclick = () => { orig = !orig; $('orig').setAttribute('aria-pressed', orig); kick(); };
+$('anim').onclick = () => { anim = !anim; $('anim').setAttribute('aria-pressed', anim); kick(); };
+$('undo').onclick = undo; $('redo').onclick = redo;
+
+function syncUI() {
+  $('frames').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', S.frame.win ? !+b.dataset.w : +b.dataset.w === S.frame.w && +b.dataset.h === S.frame.h));
+  $('fw').value = S.frame.w; $('fh').value = S.frame.h; $('fw').disabled = $('fh').disabled = !!S.frame.win;
+  $('bg').value = S.bg.c; $('bgOn').checked = S.bg.on;
+  $('undo').disabled = hi <= 0; $('redo').disabled = hi >= hist.length - 1;
+  $('applyAll').hidden = S.layers.length < 2;
+  renderLayers(); fillSel(); drawSel(); kick();
+}
+
+/* adding svg: file, paste dialog, drop, clipboard */
+function addText(text, name) {
+  try { addLayer(text, name); commit(); return null; }
+  catch (e) { return e.message; }
+}
+async function addFiles(files) {
+  for (const f of files) {
+    if (!/svg/i.test(f.type) && !/\.svg$/i.test(f.name)) continue;
+    const err = addText(await f.text(), f.name.replace(/\.svg$/i, ''));
+    if (err) { openPaste(); $('pErr').hidden = false; $('pErr').textContent = f.name + ': ' + err; }
+  }
+}
+$('file').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
+let dragN = 0;
+addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { dragN++; $('drop').hidden = false; } });
+addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('drop').hidden = true; } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('drop').hidden = true; addFiles([...e.dataTransfer.files]); });
+const typing = t => /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+addEventListener('paste', e => {
+  if (typing(e.target)) return;
+  const t = e.clipboardData?.getData('text') || '';
+  if (/<svg[\s>]/i.test(t)) { e.preventDefault(); const err = addText(t.slice(t.search(/<svg[\s>]/i))); if (err) { openPaste(); $('pasteTx').value = t; $('pErr').hidden = false; $('pErr').textContent = err; } }
+});
+function openPaste() { $('pasteDlg').hidden = false; $('pErr').hidden = true; setTimeout(() => $('pasteTx').focus(), 0); }
+$('pasteBtn').onclick = () => { $('pasteTx').value = ''; openPaste(); };
+$('pasteAdd').onclick = () => {
+  const t = $('pasteTx').value, i = t.search(/<svg[\s>]/i);
+  const err = i < 0 ? 'No <svg> element found.' : addText(t.slice(i));
+  if (err) { $('pErr').hidden = false; $('pErr').textContent = err; } else $('pasteDlg').hidden = true;
+};
+document.querySelectorAll('.dlg').forEach(d => d.addEventListener('click', e => { if (e.target === d || e.target.hasAttribute('data-close')) d.hidden = true; }));
+
+/* keyboard */
+let nudgeT = 0;
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { document.querySelectorAll('.dlg').forEach(d => d.hidden = true); return; }
+  if (typing(e.target) || !$('expDlg').hidden || !$('pasteDlg').hidden) return;
+  const mod = e.metaKey || e.ctrlKey, l = cur();
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  if (!l) return;
+  if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); dup(l); commit(); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); S.layers = S.layers.filter(x => x !== l); S.sel = null; commit(); return; }
+  const st = e.shiftKey ? 10 : 1, mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
+  if (mv) { e.preventDefault(); l.x += mv[0]; l.y += mv[1]; drawSel(); fillPos(); clearTimeout(nudgeT); nudgeT = setTimeout(commit, 400); kick(); }
+});
+
+/* export: one inline SVG, each layer a <g> carrying its own dither settings */
+function layerAttrs(l) {
+  const d = l.d;
+  return [['mode', d.mode], ['pixel', d.pixel], ['ink', d.ink], ['paper', d.paperOn ? d.paper : 'transparent'], ['source', d.source],
+    ['ambient', d.ambient], ['spot', d.spot], ['radius', d.radius], ['wave', d.wave], ['speed', d.speed], ['interactive', d.follow ? 'true' : 'false']]
+    .map(([a, v]) => ` data-${a}="${esc(v)}"`).join('');
+}
+function compositeSVG(round, withData) {
+  const W = S.frame.w, H = S.frame.h;
+  const parts = S.layers.filter(l => !l.hidden).map(l => {
+    const h = l.w * l.vh / l.vw;
+    const inner = l.svg.replace(/^<svg\b/, `<svg x="${-l.w / 2}" y="${-h / 2}" width="${l.w}" height="${h}" preserveAspectRatio="xMidYMid meet"`);
+    return `<g${withData ? layerAttrs(l) : ''} transform="translate(${l.x} ${l.y})${l.rot ? ` rotate(${l.rot})` : ''}"${l.tone < 1 ? ` opacity="${l.tone}"` : ''}>${inner}</g>`;
+  });
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">${parts.join(withData ? '\n' : '')}</svg>`;
+  if (round) s = s.replace(/-?\d+\.\d{3,}/g, m => String(+(+m).toFixed(2)));
+  return s;
+}
+function exportCode() {
+  const round = $('eRound').checked;
+  const attrs = [['label', $('eLabel').value || 'Logo']];
+  if (S.bg.on) attrs.push(['bg', S.bg.c]);
+  if ($('eCols').checked) attrs.push(['ref', S.frame.w]);
+  const fns = { dmBase, dmCrop, dmField, dmDither };
+  const js = '(function(){if(window.__ditherMark){window.__ditherMark();return;}\nvar ' + Object.keys(fns).map(n => n + '=' + fns[n].toString()).join(',\n') + ';\n(' + dmRuntime.toString() + ')();\n})();';
+  return `<!-- Live dither embed, made in Dither playground. Paste into one Webflow Code Embed. -->
+<div class="dither-mark"${attrs.map(([a, v]) => ` data-${a}="${esc(v)}"`).join('')}>
+${compositeSVG(round, true)}
+</div>
+<style>
+.dither-mark{position:relative;width:100%;overflow:hidden;touch-action:pan-y}
+.dither-mark>svg{display:block;width:100%;height:auto}
+.dither-mark>canvas{display:block;image-rendering:pixelated}
+.dither-mark.is-live>svg{display:none}
+</style>
+<script>
+${js}
+<\/script>`;
+}
+function refreshExport() {
+  const code = exportCode(), n = code.length, over = n > 50000;
+  $('eTx').value = code;
+  $('eMeter').classList.toggle('over', over); $('eMeter').firstElementChild.style.width = Math.min(100, n / 500) + '%';
+  $('eCnt').classList.toggle('over', over);
+  $('eCnt').textContent = `${n.toLocaleString()} of 50,000 characters allowed in a Webflow Code Embed` + (over ? '. Too long: simplify the SVG paths or hide a layer.' : '.');
+}
+['eCols', 'eRound', 'eLabel'].forEach(id => $(id).addEventListener('input', refreshExport));
+$('exp').onclick = () => { refreshExport(); $('expDlg').hidden = false; $('eCopy').focus(); };
+async function copy(text, btn) {
+  const t0 = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+  catch (e) { $('eTx').focus(); $('eTx').select(); btn.textContent = document.execCommand && document.execCommand('copy') ? 'Copied' : 'Select all and copy'; }
+  setTimeout(() => btn.textContent = t0, 1600);
+}
+$('eCopy').onclick = () => copy($('eTx').value, $('eCopy'));
+$('eSvg').onclick = () => copy(compositeSVG($('eRound').checked, false), $('eSvg'));
+
+/* floating windows: toolbar + controls */
+const UIKEY = 'dither-playground-ui2', panel = $('panel'), bar = $('bar');
+let ui = null;
+try { ui = JSON.parse(localStorage.getItem(UIKEY)); } catch (e) {}
+if (!ui || !ui.p) ui = { p: { c: innerWidth < 600 }, b: {}, h: false };
+const saveUI = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} };
+const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
+function place(el, st) {
+  if (st.x !== undefined) {
+    const vis = el === panel ? 48 : el.offsetHeight;
+    st.x = clamp(st.x, 0, Math.max(0, innerWidth - el.offsetWidth)); st.y = clamp(st.y, 0, Math.max(0, innerHeight - vis));
+    Object.assign(el.style, { left: st.x + 'px', top: st.y + 'px', right: 'auto' });
+  }
+  if (el === panel) panel.style.maxHeight = Math.max(48, innerHeight - panel.getBoundingClientRect().top - 12) + 'px';
+}
+function placeAll() {
+  place(bar, ui.b);
+  if (ui.p.x === undefined) {
+    panel.style.top = '12px';
+    const a = bar.getBoundingClientRect(), r = panel.getBoundingClientRect();
+    if (a.left < r.right && r.left < a.right && a.top < r.top + 48 && a.bottom > r.top) panel.style.top = a.bottom + 8 + 'px';
+  }
+  place(panel, ui.p);
+}
+function draggable(handle, el, st) {
+  let d = null;
+  handle.addEventListener('pointerdown', e => {
+    if (e.button || e.target.closest('button')) return;
+    const r = el.getBoundingClientRect(); d = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    handle.setPointerCapture(e.pointerId); document.body.classList.add('grab');
+  });
+  handle.addEventListener('pointermove', e => { if (!d) return; st.x = e.clientX - d.dx; st.y = e.clientY - d.dy; place(el, st); });
+  const end = () => { if (d) { d = null; document.body.classList.remove('grab'); saveUI(); } };
+  handle.addEventListener('pointerup', end); handle.addEventListener('pointercancel', end);
+}
+[bar, panel].forEach(el => el.addEventListener('pointerdown', () => { bar.style.zIndex = el === bar ? 7 : 6; panel.style.zIndex = el === panel ? 7 : 6; }, true));
+draggable($('ph'), panel, ui.p);
+draggable($('barGrip'), bar, ui.b);
+function setCol(c) {
+  ui.p.c = c; panel.classList.toggle('col', c);
+  $('colBtn').setAttribute('aria-expanded', !c); $('colBtn').setAttribute('aria-label', (c ? 'Expand' : 'Collapse') + ' controls');
+  place(panel, ui.p); saveUI();
+}
+$('colBtn').onclick = () => setCol(!ui.p.c);
+function setBarCol(c) {
+  ui.b.c = c; bar.classList.toggle('col', c);
+  const t = (c ? 'Expand' : 'Collapse') + ' toolbar';
+  $('barCol').setAttribute('aria-expanded', !c); $('barCol').setAttribute('aria-label', t); $('barCol').title = t;
+  placeAll(); saveUI();
+}
+$('barCol').onclick = () => setBarCol(!ui.b.c);
+$('barGrip').addEventListener('dblclick', e => { if (!e.target.closest('button')) setBarCol(!ui.b.c); });
+$('ph').addEventListener('dblclick', e => { if (!e.target.closest('button')) setCol(!ui.p.c); });
+$('hint').hidden = !!ui.h;
+$('hintX').onclick = () => { ui.h = true; $('hint').hidden = true; saveUI(); };
+addEventListener('resize', placeAll);
+setCol(ui.p.c);
+setBarCol(!!ui.b.c);
+
+/* persistence: the viewer's private store on claude.ai, with this browser's storage as a fallback */
+let store = null, uid = null, loaded = false, saveTimer = 0, saving = Promise.resolve(), localOK = false;
+const savedSvg = new Map(), CH = 200000;
+function setSt(t, warn) { $('saveSt').textContent = t; $('saveSt').classList.toggle('warn', !!warn); }
+function stateDoc() { return { v: 2, frame: S.frame, bg: S.bg, sel: S.sel, seq: S.seq, layers: S.layers.map(({ svg, ...m }) => m) }; }
+function scheduleSave() {
+  try { localStorage.setItem(KEY, snap()); localOK = true; } catch (e) { localOK = false; }
+  if (!store || !loaded) { if (loaded || !store) setSt(localOK ? 'Saved in this browser' : 'Not saved', !localOK); return; }
+  clearTimeout(saveTimer); setSt('Saving…');
+  saveTimer = setTimeout(() => { saving = saving.then(saveNow); }, 600);
+}
+async function saveNow() {
+  try {
+    const col = store.collection('data/users/' + uid);
+    for (const l of S.layers) {
+      if (savedSvg.get(l.id) === l.svg) continue;
+      const n = Math.max(1, Math.ceil(l.svg.length / CH));
+      for (let i = 0; i < n; i++) await col.doc('svg-' + l.id + '-' + i).set({ svg: l.svg.slice(i * CH, (i + 1) * CH), n });
+      savedSvg.set(l.id, l.svg);
+    }
+    await col.doc('state').set(stateDoc());
+    setSt('Saved');
+  } catch (e) {
+    setSt(e && e.code === 'quota_exceeded' ? 'Storage full: remove unused layers' : 'Not saved to your account' + (localOK ? ', kept in this browser' : ''), true);
+  }
+}
+async function connect(hadLocal) {
+  let answered = false;
+  const timer = setTimeout(() => { if (!answered) setSt('Saved layout not reachable yet', true); }, 10000);
+  let db = null, user = null;
+  try { [db, user] = await Promise.all([null, window.claude?.use?.('user')]); } catch (e) {}
+  try { uid = user ? await user.id() : null; } catch (e) { uid = null; }
+  if (!db || !uid) { answered = true; clearTimeout(timer); loaded = true; setSt(localOK ? 'Saved in this browser' : 'Not saved', !localOK); return; }
+  store = db;
+  try {
+    const col = db.collection('data/users/' + uid);
+    const st = await col.doc('state').get();
+    answered = true; clearTimeout(timer);
+    if (st.exists) {
+      const all = await col.get(), parts = {};
+      all.docs.forEach(d => { const m = /^svg-(.+)-(\d+)$/.exec(d.id); if (m) (parts[m[1]] = parts[m[1]] || [])[+m[2]] = d.data().svg; });
+      const o = migrate(JSON.parse(JSON.stringify(st.data())));
+      const layers = (o.layers || []).map(m => Object.assign({}, m, { svg: (parts[m.id] || []).join('') })).filter(l => l.svg.startsWith('<svg'));
+      layers.forEach(l => savedSvg.set(l.id, l.svg));
+      S.frame = o.frame; S.bg = o.bg; S.layers = layers; S.sel = layers.some(l => l.id === o.sel) ? o.sel : null; S.seq = Math.max(o.seq || 0, layers.length);
+      hist.length = 0; hi = -1; RT.clear(); layout(); commit();
+      loaded = true; setSt('Saved');
+      const keep = new Set(layers.map(l => l.id));      // tidy away markup of layers deleted in earlier visits
+      all.docs.forEach(d => { const m = /^svg-(.+)-\d+$/.exec(d.id); if (m && !keep.has(m[1])) saving = saving.then(() => col.doc(d.id).delete()).catch(() => {}); });
+    } else if (!st.metadata.fromCache) {
+      loaded = true;
+      if (hadLocal || hi > 0) scheduleSave(); else setSt('');
+    } else setSt('Saved layout not reachable yet', true);
+  } catch (e) { answered = true; clearTimeout(timer); store = null; loaded = true; setSt(localOK ? 'Saved in this browser' : 'Not saved', true); }
+}
+
+/* boot */
+function boot(data) {
+  let saved = data && data.s;
+  if (!saved) try { saved = localStorage.getItem(KEY); } catch (e) {}
+  const hadLocal = !!saved;
+  if (saved) { try { const o = migrate(JSON.parse(saved)); if (o.layers) { S.frame = o.frame; S.bg = o.bg; S.layers = o.layers; S.sel = o.sel; S.seq = o.seq || o.layers.length; } } catch (e) {} }
+  if (!S.layers.length && !saved) {
+    const W = work.clientWidth, H = work.clientHeight; S.frame = { w: W, h: H, win: true };
+    addLayer(SAMPLE_BAND, 'Sample gradient band', { x: W / 2, y: H * .76, w: Math.min(W * .7, H * 1.2), tone: .9, d: { mode: 'atkinson', pixel: 3, spot: .4 } });
+    S.sel = null;
+    addLayer(SAMPLE_MARK, 'Sample mark', { x: W / 2, y: H * .42, w: Math.min(W * .4, H * .48), d: { mode: 'bayer8', pixel: 5 } });
+  }
+  $('anim').setAttribute('aria-pressed', anim);
+  const ro = new ResizeObserver(layout); ro.observe($('wrap'));
+  addEventListener('resize', layout);
+  reduceMQ.addEventListener?.('change', () => { anim = !reduceMQ.matches; $('anim').setAttribute('aria-pressed', anim); kick(); });
+  document.addEventListener('visibilitychange', kick);
+  try { localStorage.setItem('__dp', '1'); localStorage.removeItem('__dp'); localOK = true; } catch (e) {}
+  layout(); commit(); syncUI(); placeAll();
+  setSt('Loading saved layout…');
+  connect(hadLocal);
+}
+window.claude?.hot?.snapshot?.(() => ({ s: snap() }));
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+}
+</script>
+<div style="position:fixed;right:12px;bottom:12px;z-index:60;pointer-events:none;font:700 13px/1.2 Archivo,system-ui,sans-serif;background:#111;color:#fff;padding:6px 10px;border-radius:6px">Archived version 12 · kept separately in this browser</div>
+</body>
+</html>
