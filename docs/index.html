@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="color-scheme" content="only light">
 <meta name="darkreader-lock">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dither playground</title>
-<meta name="claude:search" content="A browser playground for live dithering of SVG artwork and images. Compositions sit in tabs and share Webflow-style breakpoints whose layout, effects and colours cascade from desktop. Layers can be moved, resized, rotated, reordered, with 30 methods (Bayer, blue noise, error diffusion, halftone shapes, ASCII, sentences), tone levels, colours with opacity and saved swatches, two-way motion (spotlight, wipe, flowing noise), position jitter (CRT, glitch, shake) and breathing. Exports Webflow embeds that switch by screen width, PNG, JPG, looping GIF and vector SVG. Older versions stay viewable.">
+<meta name="claude:search" content="A browser playground for live dithering of SVG artwork and images. Compositions sit in tabs and share Webflow-style breakpoints whose layout, effects and colours cascade from desktop. Layers move, resize, rotate and reorder, with 30 methods (Bayer, blue noise, error diffusion, halftone shapes, ASCII, sentences), tone levels, colours with opacity and saved swatches, two-way motion (spotlight, wipe, flowing noise), position jitter (CRT, glitch, shake) and breathing. Exports Webflow embeds that switch by screen width, PNG, JPG, GIF and vector SVG. Works on phones. Older versions stay viewable.">
 <style>
 :root{color-scheme:only light;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--panel:light-dark(#f6f6f6,#171717);--red:#e4002b;--hl:#39ff14;--on-hl:#0a0a0a}
 :root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:only light}   /* always light: no dark theme, no forced darkening */
@@ -18,7 +18,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--hl);outline-offset:2px;box-shadow:0 0 0 1px #111}
 ::selection{background:var(--hl);color:var(--on-hl)}
-@media (pointer:coarse){.b{min-height:38px}.seg button,.ly .nm{min-height:36px}.ib{width:32px;height:36px}input[type=number],input[type=text],textarea{font-size:16px}}
+@media (pointer:coarse){.b{min-height:38px}.seg button,.ly .nm{min-height:36px}.ib{width:32px;height:36px}input[type=number],input[type=text],textarea,select{font-size:16px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -463,6 +463,36 @@ select option{background:var(--bg);color:var(--ink)}
     <div class="foot"><button class="b" data-close>Cancel</button><button class="b p" id="pasteAdd">Add layer</button></div>
   </div>
 </div>
+<style>
+/* phones: the floating windows dock to the screen edges and Controls becomes a bottom sheet; the desktop arrangement is kept for wider windows */
+@media (max-width:599px){
+header.fl{top:calc(8px + env(safe-area-inset-top,0px));left:8px;width:180px;max-width:calc(100% - 16px)}
+header.fl:not(.col){width:calc(100% - 16px);z-index:8!important}
+header .bh{min-height:44px;cursor:pointer}
+header .ib{width:44px;height:44px}
+header .tb{max-height:calc(100dvh - 72px - var(--sb,48px));overflow:auto;overscroll-behavior:contain}
+header .acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+header .acts .b{justify-content:center}
+#bpBar{top:calc(8px + env(safe-area-inset-top,0px));right:8px;left:auto;bottom:auto;transform:none;height:46px;padding:0 4px}
+.bpb{width:40px;height:36px}
+#bpAdd{width:36px;height:36px}
+#tabs{top:calc(62px + env(safe-area-inset-top,0px));left:8px;right:8px;bottom:auto;transform:none;max-width:none;grid-template-columns:minmax(0,1fr) auto auto;padding-left:4px}
+#tabs>.tgrip,#bpGrip{display:none}
+#tabList,#tabDup,#tabAdd{height:46px}
+#tabAdd,#tabDup{width:44px}
+.tab,.tab .tn,.tab input{height:36px}
+.tab .tx{width:36px;height:36px}
+aside.fl{top:auto;left:0;right:0;bottom:0;width:100%;max-height:85dvh;border-radius:14px 14px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+aside .ph{position:relative;min-height:50px;cursor:pointer}
+aside .ph::before{content:"";position:absolute;left:50%;top:6px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line)}
+aside .ph .ib{width:44px;height:44px}
+aside .rz{display:none}
+aside .ph .ib svg{transform:rotate(180deg)}
+aside.col .ph .ib svg{transform:none}
+.hint{display:none!important}
+main:not(.win) .wrap{top:calc(118px + env(safe-area-inset-top,0px));bottom:var(--sb,50px)}
+}
+</style>
 <div class="dlg" id="expDlg" hidden>
   <div class="card" role="dialog" aria-modal="true" aria-labelledby="eT">
     <h3 id="eT">Webflow embed</h3>
@@ -2948,11 +2978,24 @@ try { ui = JSON.parse(localStorage.getItem(UIKEY)); } catch (e) {}
 if ((!ui || !ui.p) && SEED_UI && innerWidth >= 600) ui = JSON.parse(JSON.stringify(SEED_UI));   // first visit: the studio's arrangement
 if (!ui || !ui.p) ui = { p: { c: innerWidth < 600 }, b: {}, h: false };
 ui.t = ui.t || {}; ui.k = ui.k || {};
+/* phones (under 600 px): windows dock to the edges and Controls is a bottom sheet; their open/closed state is kept apart from the desktop arrangement */
+const M = matchMedia('(max-width: 599px)');
+ui.mp = ui.mp || { c: true }; ui.mb = ui.mb || { c: true };
+const PS = () => M.matches ? ui.mp : ui.p, BS = () => M.matches ? ui.mb : ui.b;
 const saveUI = () => { try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch (e) {} try { if (typeof store !== 'undefined' && store) scheduleSave(); } catch (e) {} };
 /* the arrangement of the floating windows without personal bits (recent colours), with the window size it was made in */
 const uiShare = () => { const o = JSON.parse(JSON.stringify(ui)); delete o.rc; o.vw = innerWidth; o.vh = innerHeight; return o; };
 const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
 function place(el, st) {
+  if (M.matches) {
+    ['left', 'top', 'right', 'bottom', 'transform'].forEach(k => el.style[k] = '');
+    if (el === panel) {
+      const h = clamp(ui.mp.h || innerHeight * .5, 160, innerHeight * .85);
+      panel.style.maxHeight = ''; panel.style.height = ui.mp.c ? '' : h + 'px';
+      document.documentElement.style.setProperty('--sb', Math.round(panel.getBoundingClientRect().height) + 'px');
+    }
+    return;
+  }
   if (st.x !== undefined) {
     const vis = el === panel ? 48 : el.offsetHeight;
     st.x = clamp(st.x, 0, Math.max(0, innerWidth - el.offsetWidth)); st.y = clamp(st.y, 0, Math.max(0, innerHeight - vis));
@@ -2980,7 +3023,7 @@ function place(el, st) {
 }
 function placeAll() {
   place(bar, ui.b); place($('tabs'), ui.t); place($('bpBar'), ui.k);
-  if (ui.p.x === undefined) {
+  if (!M.matches && ui.p.x === undefined) {
     panel.style.top = '12px';
     const a = bar.getBoundingClientRect(), r = panel.getBoundingClientRect();
     if (a.left < r.right && r.left < a.right && a.top < r.top + 48 && a.bottom > r.top) panel.style.top = a.bottom + 8 + 'px';
@@ -2990,7 +3033,7 @@ function placeAll() {
 function draggable(handle, el, st) {
   let d = null;
   handle.addEventListener('pointerdown', e => {
-    if (e.button || e.target.closest('button')) return;
+    if (M.matches || e.button || e.target.closest('button')) return;
     const r = el.getBoundingClientRect(); d = { dx: e.clientX - r.left, dy: e.clientY - r.top };
     handle.setPointerCapture(e.pointerId); document.body.classList.add('grab');
   });
@@ -3007,24 +3050,37 @@ draggable($('bpGrip'), $('bpBar'), ui.k);
 $('bpGrip').addEventListener('dblclick', () => { delete ui.k.x; delete ui.k.y; ['left', 'top', 'right', 'bottom', 'transform'].forEach(k => $('bpBar').style[k] = ''); saveUI(); });
 $('tabGrip').addEventListener('dblclick', () => { delete ui.t.x; delete ui.t.y; ['left', 'top', 'right', 'bottom', 'transform'].forEach(k => tabsEl.style[k] = ''); saveUI(); });
 function setCol(c) {
-  ui.p.c = c; panel.classList.toggle('col', c);
+  PS().c = c; panel.classList.toggle('col', c);
   $('colBtn').setAttribute('aria-expanded', !c); $('colBtn').setAttribute('aria-label', (c ? 'Expand' : 'Collapse') + ' controls');
-  place(panel, ui.p); saveUI();
+  place(panel, PS()); saveUI();
 }
-$('colBtn').onclick = () => setCol(!ui.p.c);
+$('colBtn').onclick = () => setCol(!PS().c);
 function setBarCol(c) {
-  ui.b.c = c; bar.classList.toggle('col', c);
+  BS().c = c; bar.classList.toggle('col', c);
   const t = (c ? 'Expand' : 'Collapse') + ' toolbar';
   $('barCol').setAttribute('aria-expanded', !c); $('barCol').setAttribute('aria-label', t); $('barCol').title = t;
   placeAll(); saveUI();
 }
-$('barCol').onclick = () => setBarCol(!ui.b.c);
-$('barGrip').addEventListener('dblclick', e => { if (!e.target.closest('button')) setBarCol(!ui.b.c); });
-$('ph').addEventListener('dblclick', e => { if (!e.target.closest('button')) setCol(!ui.p.c); });
+$('barCol').onclick = () => setBarCol(!BS().c);
+$('barGrip').addEventListener('dblclick', e => { if (!M.matches && !e.target.closest('button')) setBarCol(!ui.b.c); });
+$('barGrip').addEventListener('click', e => { if (M.matches && !e.target.closest('button')) setBarCol(!ui.mb.c); });   // phones: tap the title to open or close the toolbar
+$('ph').addEventListener('dblclick', e => { if (!M.matches && !e.target.closest('button')) setCol(!ui.p.c); });
+{ /* phones: drag the Controls header to size the sheet, tap it to open or close */
+  const ph = $('ph'); let s = null;
+  ph.addEventListener('pointerdown', e => { if (!M.matches || e.button || e.target.closest('button')) return; s = { y: e.clientY, h: panel.getBoundingClientRect().height, moved: false }; ph.setPointerCapture(e.pointerId); });
+  ph.addEventListener('pointermove', e => {
+    if (!s) return; const dy = s.y - e.clientY;
+    if (!s.moved && Math.abs(dy) < 6) return;
+    s.moved = true; if (ui.mp.c) { ui.mp.c = false; panel.classList.remove('col'); }
+    ui.mp.h = Math.max(160, s.h + dy); place(panel, ui.mp);
+  });
+  ph.addEventListener('pointerup', () => { if (!s) return; const m = s.moved; s = null; if (!m) setCol(!ui.mp.c); else if (ui.mp.h < 200) { delete ui.mp.h; setCol(true); } else setCol(false); });
+  ph.addEventListener('pointercancel', () => { s = null; });
+}
 $('hint').hidden = !!ui.h;
 $('hintX').onclick = () => { ui.h = true; $('hint').hidden = true; saveUI(); };
 addEventListener('resize', placeAll);
-setCol(ui.p.c);
+setCol(!!PS().c);
 /* collapsible sections inside Controls: each marked heading folds the elements after it, up to the next section */
 ui.sec = ui.sec || {};
 document.querySelectorAll('#pb [data-sec]').forEach(h => {
@@ -3039,7 +3095,8 @@ document.querySelectorAll('#pb [data-sec]').forEach(h => {
   h.addEventListener('click', flip);
   h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
 });
-setBarCol(!!ui.b.c);
+setBarCol(!!BS().c);
+M.addEventListener('change', () => { setCol(!!PS().c); setBarCol(!!BS().c); });   // rotating or resizing across 600 px swaps between the two arrangements
 
 /* canvas tabs */
 function switchComp(id) {
@@ -3317,7 +3374,8 @@ async function connect(hadLocal) {
 
 /* versions: earlier releases are kept as files under versions/ and open full-window over the current one */
 const VERSIONS = [
-  { v: 'B17', label: 'Always light: no dark mode or forced darkening', date: '14 Dec 2026', file: null },
+  { v: 'B18', label: 'Phone layout: docked toolbars, Controls as a bottom sheet', date: '18 Dec 2026', file: null },
+  { v: 'B17', label: 'Always light: no dark mode or forced darkening', date: '14 Dec 2026', file: 'versions/b17.html' },
   { v: 'B16', label: 'New viewers start with the studio’s panel arrangement', date: '14 Dec 2026', file: 'versions/b16.html' },
   { v: 'B15', label: 'Panel arrangement saved with the layout', date: '14 Dec 2026', file: 'versions/b15.html' },
   { v: 'B14', label: 'Viewers who saw the sample shapes before now get the studio’s set', date: '14 Dec 2026', file: 'versions/b14.html' },
