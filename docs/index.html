@@ -6,7 +6,7 @@
 <meta name="darkreader-lock">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Dither playground</title>
-<meta name="claude:search" content="A browser playground for live dithering of SVG artwork and images. Compositions sit in tabs and share Webflow-style breakpoints whose layout, effects and colours cascade from desktop. Layers move, resize, rotate and reorder, with 30 methods (Bayer, blue noise, error diffusion, halftone shapes, ASCII, sentences), tone levels, colours with opacity and saved swatches, two-way motion (spotlight, wipe, flowing noise), position jitter (CRT, glitch, shake) and breathing. Exports Webflow embeds that switch by screen width, PNG, JPG, GIF and vector SVG. Works on phones. Older versions stay viewable.">
+<meta name="claude:search" content="A browser playground for live dithering of SVG artwork and images. Compositions sit in tabs and share Webflow-style breakpoints whose layout, effects and colours cascade from desktop. Layers move, resize, rotate, reorder and take a stroke traced on their shapes that dithers in its own colour, with 30 methods (Bayer, blue noise, error diffusion, halftone shapes, ASCII, sentences), tone levels, colours with opacity and saved swatches, two-way motion (spotlight, wipe, flowing noise), position jitter (CRT, glitch, shake) and breathing. Exports Webflow embeds that switch by screen width, PNG, JPG, GIF and vector SVG. Works on phones. Older versions stay viewable.">
 <style>
 :root{color-scheme:only light;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--panel:light-dark(#f6f6f6,#171717);--red:#e4002b;--hl:#39ff14;--on-hl:#0a0a0a}
 :root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:only light}   /* always light: no dark theme, no forced darkening */
@@ -362,6 +362,10 @@ select option{background:var(--bg);color:var(--ink)}
       </div>
       <div class="two" id="midBox" style="margin-top:6px"><div id="mid1W"><label for="mid1" id="mid1L">Dark mid</label><input id="mid1" type="color"></div><div id="mid2W"><label for="mid2">Light mid</label><input id="mid2" type="color"></div></div>
       <label class="chk"><input id="paperOn" type="checkbox"> Fill off cells with paper</label>
+      <label class="chk"><input id="olOn" type="checkbox"> Stroke</label>
+      <div class="two" id="olBox"><div><label for="olc">Stroke colour</label><input id="olc" type="color"></div><div><label for="olw">Stroke width</label><input id="olw" type="number" min="0" max="500" step="0.5"></div></div>
+      <label class="chk"><input id="olOnly" type="checkbox"> Stroke only (no fill)</label>
+      <p class="note" id="olNote"></p>
 
       <h3 data-sec="motion">Motion</h3>
       <label class="chk"><input id="animL" type="checkbox"> Animate</label>
@@ -1451,12 +1455,91 @@ function prep(text, pid) {
   ['width', 'height', 'x', 'y'].forEach(a => svg.removeAttribute(a));
   return { svg: new XMLSerializer().serializeToString(svg), vw, vh };
 }
+/* outline: a stroke traced on the layer's own shapes, so it dithers with them. Its width (u) is kept in the artwork's
+   own viewBox units, so it scales with the layer like a scaled stroke in a design tool. The viewBox grows by the
+   outline's reach on every side so nothing is clipped; ext() says by how much, and every place that draws a layer uses it. */
+const OL0 = { on: false, c: '#111111', u: 0, only: false };
+const olOn = l => !!(l && l.ol && l.ol.on && +l.ol.u > 0 && !l.raster);
+const olPad = l => olOn(l) ? (l.ol.only ? l.ol.u / 2 : +l.ol.u) : 0;
+const ext = l => { const p = olPad(l); return { fx: (l.vw + 2 * p) / l.vw, fy: (l.vh + 2 * p) / l.vh }; };
+const r3 = v => +(+v).toFixed(3), ART = new Map(), OLSKIP = 'defs,clipPath,mask,pattern,marker,symbol,linearGradient,radialGradient,filter';
+function artSvg(l) {   // the layer's markup with its outline drawn in
+  if (!olOn(l)) return l.svg;
+  const o = l.ol, key = o.c + '|' + o.u + '|' + !!o.only;
+  let m = ART.get(l.svg); if (!m) { m = new Map(); ART.set(l.svg, m); if (ART.size > 200) ART.delete(ART.keys().next().value); }
+  if (m.has(key)) return m.get(key);
+  let out = l.svg;
+  try {
+    const doc = new DOMParser().parseFromString(l.svg, 'image/svg+xml'), root = doc.documentElement;
+    if (root.nodeName === 'svg' && !doc.querySelector('parsererror')) {
+      const cc = CPK.parse(o.c), hex = CPK.toHex(Object.assign({}, cc, { a: 1 })), op = cc.a < .999 ? +cc.a.toFixed(3) : 1, u = +o.u, p = olPad(l);
+      const vb = (root.getAttribute('viewBox') || `0 0 ${l.vw} ${l.vh}`).trim().split(/[\s,]+/).map(Number);
+      root.setAttribute('viewBox', [vb[0] - p, vb[1] - p, vb[2] + 2 * p, vb[3] + 2 * p].map(r3).join(' '));
+      const SH = 'path,polygon,polyline,rect,circle,ellipse,line,text,use';
+      const paint = (scope, css) => scope.querySelectorAll(SH).forEach(e => { if (!e.parentNode.closest(OLSKIP)) e.setAttribute('style', css); });
+      if (o.only) paint(root, `fill:none;stroke:${hex};stroke-opacity:${op};stroke-width:${r3(u)};stroke-linejoin:round;stroke-linecap:round`);
+      else {   // a filled, stroked copy of the shapes sits behind the artwork: a plain-stroke outline that design tools read as-is
+        const NS = 'http://www.w3.org/2000/svg', g = doc.createElementNS(NS, 'g');
+        g.setAttribute('data-name', 'Stroke'); if (op < 1) g.setAttribute('opacity', op);
+        let first = null;
+        [...root.children].forEach(ch => { if (ch.matches(OLSKIP + ',style,title,desc,metadata')) return; if (!first) first = ch; g.appendChild(ch.cloneNode(true)); });
+        g.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+        paint(g, `fill:${hex};stroke:${hex};stroke-width:${r3(2 * u)};stroke-linejoin:round;stroke-linecap:round`);
+        root.insertBefore(g, first);
+      }
+      out = new XMLSerializer().serializeToString(root);
+    }
+  } catch (e) { out = l.svg; }
+  m.set(key, out); return out;
+}
+/* while dithering, the outline is its own pass: a ring (or, for Outline only, the strokes) dithered in the outline colour,
+   drawn under the fill, which dithers in the layer's ink. expandL() turns each such layer into those two before drawing. */
+const olSplit = l => olOn(l) && !l.d.orig;
+function ringSvg(l) {
+  const o = l.ol, key = 'ring|' + o.c + '|' + o.u + '|' + !!o.only + '|' + l.id;
+  let m = ART.get(l.svg); if (!m) { m = new Map(); ART.set(l.svg, m); }
+  if (m.has(key)) return m.get(key);
+  let out = l.svg;
+  try {
+    const doc = new DOMParser().parseFromString(l.svg, 'image/svg+xml'), root = doc.documentElement, NS = 'http://www.w3.org/2000/svg';
+    if (root.nodeName === 'svg' && !doc.querySelector('parsererror')) {
+      const op = r3(CPK.parse(o.c).a), u = +o.u, p = olPad(l);
+      const vb = (root.getAttribute('viewBox') || `0 0 ${l.vw} ${l.vh}`).trim().split(/[\s,]+/).map(Number), box = [vb[0] - p, vb[1] - p, vb[2] + 2 * p, vb[3] + 2 * p].map(r3);
+      root.setAttribute('viewBox', box.join(' '));
+      const SH = 'path,polygon,polyline,rect,circle,ellipse,line,text,use';
+      const paint = (scope, css) => scope.querySelectorAll(SH).forEach(e => { if (!e.parentNode.closest(OLSKIP)) e.setAttribute('style', css); });
+      const kids = [...root.children].filter(ch => !ch.matches(OLSKIP + ',style,title,desc,metadata'));
+      if (o.only) { paint(root, `fill:none;stroke:#000;stroke-opacity:${op};stroke-width:${r3(u)};stroke-linejoin:round;stroke-linecap:round`); }
+      else {   // the outline's reach minus the shapes themselves, so the two passes never overlap
+        const mid = l.id + '-olmask', mk = doc.createElementNS(NS, 'mask'), defs = doc.createElementNS(NS, 'defs'), wh = doc.createElementNS(NS, 'g'), bk = doc.createElementNS(NS, 'g');
+        mk.setAttribute('id', mid); mk.setAttribute('maskUnits', 'userSpaceOnUse'); ['x', 'y', 'width', 'height'].forEach((a, i) => mk.setAttribute(a, box[i]));
+        kids.forEach(ch => { wh.appendChild(ch.cloneNode(true)); bk.appendChild(ch.cloneNode(true)); ch.remove(); });
+        [wh, bk].forEach(g => g.querySelectorAll('[id]').forEach(e => e.removeAttribute('id')));
+        paint(wh, `fill:#fff;stroke:#fff;stroke-width:${r3(2 * u)};stroke-linejoin:round;stroke-linecap:round`); paint(bk, 'fill:#000;stroke:none');
+        mk.append(wh, bk); defs.appendChild(mk); root.appendChild(defs);
+        const rc = doc.createElementNS(NS, 'rect'); ['x', 'y', 'width', 'height'].forEach((a, i) => rc.setAttribute(a, box[i]));
+        rc.setAttribute('fill', '#000'); if (op < 1) rc.setAttribute('fill-opacity', op); rc.setAttribute('mask', `url(#${mid})`); rc.setAttribute('data-name', 'Stroke'); root.appendChild(rc);
+      }
+      out = new XMLSerializer().serializeToString(root);
+    }
+  } catch (e) { out = l.svg; }
+  m.set(key, out); return out;
+}
+function ringLayer(l) {
+  const e = ext(l);
+  return Object.assign({}, l, { id: l.id + '-outline', name: l.name + ' stroke', svg: ringSvg(l), vw: l.vw * e.fx, vh: l.vh * e.fy, w: l.w * e.fx, ol: null,
+    d: Object.assign({}, l.d, { ink: l.ol.c, paperOn: false, levels: 2, orig: false }) });
+}
+const expandL = ls => ls.flatMap(l => olSplit(l) ? (l.ol.only ? [ringLayer(l)] : [ringLayer(l), Object.assign({}, l, { ol: null })]) : [l]);
+let IMK = 0;
 function img(l) {   // cached by the layer's markup, so the same layer id in different compositions never collides
-  let im = imgs.get(l.svg);
+  const sv = artSvg(l);
+  let im = imgs.get(sv);
   if (!im) {
-    im = new Image(); im.onload = () => kick();
-    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(l.svg.replace(/^<svg\b/, `<svg width="${l.vw}" height="${l.vh}"`));
-    imgs.set(l.svg, im);
+    const e = ext(l);
+    im = new Image(); im.onload = () => kick(); im._k = ++IMK;
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sv.replace(/^<svg\b/, `<svg width="${r3(l.vw * e.fx)}" height="${r3(l.vh * e.fy)}"`));
+    imgs.set(sv, im);
   }
   return im;
 }
@@ -1656,7 +1739,7 @@ function drawLayer(c, l, g, gy = g) {
   const im = img(l); if (!im.complete || !im.naturalWidth) return false;
   const h = l.w * l.vh / l.vw;
   c.setTransform(g, 0, 0, gy, 0, 0); c.translate(l.x, l.y); c.rotate(l.rot * Math.PI / 180);
-  c.globalAlpha = l.tone; c.drawImage(im, -l.w / 2, -h / 2, l.w, h); c.globalAlpha = 1;
+  const e = ext(l); c.globalAlpha = l.tone; c.drawImage(im, -l.w * e.fx / 2, -h * e.fy / 2, l.w * e.fx, h * e.fy); c.globalAlpha = 1;
   c.setTransform(1, 0, 0, 1, 0, 0); return true;
 }
 
@@ -1665,7 +1748,7 @@ function rt(l) {
   let r = RT.get(l.id);
   if (!r) { r = { key: '', t: 0, sx: .5, sy: .5, hp: 0, start: null, scrub: 1, R: new Map() }; RT.set(l.id, r); }
   const im = img(l), ok = im.complete && im.naturalWidth > 0;
-  const key = [l.x, l.y, l.w, l.rot, l.tone, l.d.pixel, l.d.source, DW, DH, kr, ok].join('|');
+  const key = [l.x, l.y, l.w, l.rot, l.tone, l.d.pixel, l.d.source, DW, DH, kr, ok, im._k].join('|');
   if (key !== r.key) { r.key = ok ? key : ''; r.R.clear(); r.ok = ok; }
   const d = l.d, L = Math.max(2, Math.min(4, d.levels || 2)), pk = [d.ink, d.paper, d.paperOn, L, d.mid1, d.mid2].join('|');
   if (r.pk !== pk) {
@@ -1711,7 +1794,7 @@ function render(now) {
     S.layers.forEach(l => { if (!l.hidden) drawLayer(ctx, l, kr * dpr); });
   } else {
     ctx.imageSmoothingEnabled = false;
-    for (const l of S.layers) {
+    for (const l of expandL(S.layers)) {
       if (l.hidden) continue;
       if (l.d.orig) { ctx.imageSmoothingEnabled = true; drawLayer(ctx, l, kr * dpr); ctx.imageSmoothingEnabled = false; continue; }
       const d = l.d, r = rt(l), live = anim && d.animate !== false && !S.animOff, trig = live ? (d.trigger || 'loop') : 'still';
@@ -2040,6 +2123,8 @@ function fillSel() {
   $('srcSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === d.source));
   $('jitSel').value = d.jit || 'off'; $('animL').checked = d.animate !== false;
   $('jtrgSel').value = d.jtrg || 'loop'; $('ftrgSel').value = d.ftrg || 'loop'; fxUI(d);
+  { const o = Object.assign({}, OL0, l.ol), rs = !!l.raster; $('olOn').checked = !!o.on; $('olc').value = o.c; if (document.activeElement !== $('olw')) $('olw').value = o.u > 0 ? +(o.u * l.w / l.vw).toFixed(1) : 2; $('olOnly').checked = !!o.only;
+    ['olOn', 'olc', 'olw', 'olOnly'].forEach(id => { $(id).disabled = rs; }); $('olBox').style.opacity = o.on && !rs ? '' : '.5'; $('olNote').textContent = rs ? 'Stroke works on vector artwork, not on placed images.' : 'Traces the outside of the artwork\u2019s own shapes. It dithers in the stroke colour, under the fill in Ink. Width is in frame units at this size and scales with the layer.'; }
   $('ink').value = d.ink; $('paper').value = d.paper; $('origL').checked = !!d.orig; $('paperOn').checked = d.paperOn; $('follow').checked = d.follow; $('motSel').value = d.motion; $('trgSel').value = d.trigger;
 }
 [['lx', 'x'], ['ly', 'y'], ['lw', 'w'], ['lr', 'rot'], ['lt', 'tone']].forEach(([id, key]) => {
@@ -2226,6 +2311,14 @@ $('srcSeg').addEventListener('click', e => { const b = e.target.closest('button'
   $(id).addEventListener('change', commit);
 });
 $('origL').addEventListener('change', () => { const l = curEdit(); if (!l) return; l.d.orig = $('origL').checked; commit(); });
+/* outline settings go to every selected layer; each gets its own copy, since pasted and duplicated layers start out sharing one */
+function setOl(f) { const ls = SEL.size ? selLayers() : [cur()].filter(Boolean); ls.forEach(l => { if (l.raster) return; l.ol = Object.assign({}, OL0, l.ol); f(l); }); INK.clear(); kick(); }
+const olPx = () => Math.max(0, Math.min(500, parseFloat($('olw').value) || 0));
+$('olOn').addEventListener('change', () => { const on = $('olOn').checked, px = olPx() || 2; setOl(l => { l.ol.on = on; if (!(l.ol.u > 0)) l.ol.u = px * l.vw / l.w; }); commit(); });
+$('olc').addEventListener('input', () => { const v = $('olc').value; setOl(l => { l.ol.c = v; }); });
+$('olc').addEventListener('change', commit);
+$('olw').addEventListener('change', () => { const px = olPx(); setOl(l => { l.ol.u = px * l.vw / l.w; if (px > 0) l.ol.on = true; }); commit(); });
+$('olOnly').addEventListener('change', () => { const v = $('olOnly').checked; setOl(l => { l.ol.only = v; }); commit(); });
 $('paperOn').addEventListener('change', () => { const l = curEdit(); if (!l) return; l.d.paperOn = $('paperOn').checked; commit(); });
 $('follow').addEventListener('change', () => { const l = curEdit(); if (!l) return; l.d.follow = $('follow').checked; commit(); });
 $('applyAll').onclick = () => {
@@ -2247,15 +2340,16 @@ function setFrame(w, h, win) {
 /* fit to artwork: the frame hugs what the visible layers actually draw (not their SVG boxes), plus padding on every side */
 const INK = new Map();
 function inkBox(l) {   // painted bounds of a layer's artwork, as fractions of its box; null until its image has loaded
-  if (INK.has(l.svg)) return INK.get(l.svg);
+  const ik = artSvg(l); if (INK.has(ik)) return INK.get(ik);
   const im = img(l); if (!im.complete || !im.naturalWidth) return null;
   const k = 256 / Math.max(l.vw, l.vh), W = Math.max(1, Math.round(l.vw * k)), H = Math.max(1, Math.round(l.vh * k));
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(im, 0, 0, W, H); const a = x.getImageData(0, 0, W, H).data;
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) if (a[(y * W + xx) * 4 + 3] > 8) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  const r = x1 < 0 ? { u0: 0, v0: 0, u1: 1, v1: 1 } : { u0: x0 / W, v0: y0 / H, u1: (x1 + 1) / W, v1: (y1 + 1) / H };
-  INK.set(l.svg, r); return r;
+  const e = ext(l), U = q => q * e.fx - (e.fx - 1) / 2, V = q => q * e.fy - (e.fy - 1) / 2;   // the image reaches past the layer's box by the outline
+  const r = x1 < 0 ? { u0: 0, v0: 0, u1: 1, v1: 1 } : { u0: U(x0 / W), v0: V(y0 / H), u1: U((x1 + 1) / W), v1: V((y1 + 1) / H) };
+  INK.set(ik, r); return r;
 }
 async function fitFrame(pad) {
   const ls = S.layers.filter(l => !l.hidden); if (!ls.length) return;
@@ -2509,16 +2603,16 @@ function compositeSVG(round, withData, sc = exportScope()) {
   const W = +sc.box.w.toFixed(2), H = +sc.box.h.toFixed(2), ox = sc.box.x, oy = sc.box.y;
   const r2 = n => round ? +(+n).toFixed(2) : +n;
   const tf = (l, x0, y0) => `translate(${r2(l.x - x0)} ${r2(l.y - y0)})${l.rot ? ` rotate(${r2(l.rot)})` : ''}`;
-  const box = l => { const h = l.w * l.vh / l.vw; return [r2(-l.w / 2), r2(-h / 2), r2(l.w), r2(h)]; };
-  const parts = sc.layers.map(l => {
+  const box = l => { const e = ext(l), w = l.w * e.fx, h = l.w * l.vh / l.vw * e.fy; return [r2(-w / 2), r2(-h / 2), r2(w), r2(h)]; };
+  const parts = expandL(sc.layers).map(l => {
     const bx = box(l), base = tf(l, ox, oy), off = !!l.hidden, pairs = layerPairs(l), pm = Object.fromEntries(pairs);
     const rd = x => round ? x.replace(/-?\d+\.\d{3,}/g, m => String(+(+m).toFixed(2))) : x;   // artwork geometry only, never the layer's text settings
-    const inner = rd(l.raster && embPx ? lowSvg(l, embPx) || l.svg : l.svg).replace(/^<svg\b/, `<svg x="${bx[0]}" y="${bx[1]}" width="${bx[2]}" height="${bx[3]}" preserveAspectRatio="xMidYMid meet"`);
+    const inner = rd(l.raster && embPx ? lowSvg(l, embPx) || l.svg : artSvg(l)).replace(/^<svg\b/, `<svg x="${bx[0]}" y="${bx[1]}" width="${bx[2]}" height="${bx[3]}" preserveAspectRatio="xMidYMid meet"`);
     let vd = '';
     if (withData && sc.vars && sc.vars.length) {   // what each breakpoint changes on this layer
       const V = {};
       sc.vars.forEach(({ e }, i) => {
-        const le = e.layers.find(x => x.id === l.id), o = {}; if (!le) return;
+        const le = expandL(e.layers).find(x => x.id === l.id), o = {}; if (!le) return;
         if (sc.whole) { const t = tf(le, 0, 0), b2 = box(le); if (t !== base) o.t = t; if (!same(b2, bx)) o.s = b2; }
         if (Math.abs(le.tone - l.tone) > 1e-6) o.o = le.tone < 1 ? r2(le.tone) : null;
         if (!!le.hidden !== off) o.h = le.hidden ? 1 : 0;
@@ -2567,7 +2661,7 @@ function thumb(c) {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d');
   const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H; const tx2 = tmp.getContext('2d', { willReadFrequently: true });
   if (c.bg.on) { cx.fillStyle = c.bg.c; cx.fillRect(0, 0, W, H); }
-  for (const l of c.layers) {
+  for (const l of expandL(c.layers)) {
     if (l.hidden) continue;
     if (l.d.orig) { drawLayer(cx, l, sc); continue; }
     tx2.clearRect(0, 0, W, H); if (!drawLayer(tx2, l, sc)) continue;
@@ -2667,12 +2761,12 @@ function drawAt(c, l, gx, gy, ox, oy) {
   const im = img(l); if (!im.complete || !im.naturalWidth) return false;
   const h = l.w * l.vh / l.vw;
   c.setTransform(gx, 0, 0, gy, 0, 0); c.translate(l.x - ox, l.y - oy); c.rotate(l.rot * Math.PI / 180);
-  c.globalAlpha = l.tone; c.drawImage(im, -l.w / 2, -h / 2, l.w, h); c.globalAlpha = 1; c.setTransform(1, 0, 0, 1, 0, 0); return true;
+  const e = ext(l); c.globalAlpha = l.tone; c.drawImage(im, -l.w * e.fx / 2, -h * e.fy / 2, l.w * e.fx, h * e.fy); c.globalAlpha = 1; c.setTransform(1, 0, 0, 1, 0, 0); return true;
 }
 /* returns frame(tMs, rest) drawing into one output canvas; 1× is one pixel per frame unit (a CSS pixel for Window frames and breakpoints) */
 async function imageRenderer(spec, outW, fill) {
   const s = outW / spec.W, OW = Math.max(1, Math.round(outW)), OH = Math.max(1, Math.round(spec.H * s));
-  const ls = spec.layers.filter(l => !l.hidden);
+  const ls = expandL(spec.layers.filter(l => !l.hidden));
   await Promise.all(ls.map(l => { const im = img(l); return im.complete && im.naturalWidth ? null : im.decode().catch(() => {}); }));
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const out = document.createElement('canvas'); out.width = OW; out.height = OH; const oc = out.getContext('2d');
@@ -2817,7 +2911,7 @@ function mergeRects(idx, w, h, rowDx, merge) {   // idx: palette index per cell 
 }
 async function vectorSVG(spec, outW, fill, t, rest, merge) {
   const s = outW / spec.W, OW = Math.max(1, Math.round(outW)), OH = Math.max(1, Math.round(spec.H * s));
-  const ls = spec.layers.filter(l => !l.hidden);
+  const ls = expandL(spec.layers.filter(l => !l.hidden));
   await Promise.all(ls.map(l => { const im = img(l); return im.complete && im.naturalWidth ? null : im.decode().catch(() => {}); }));
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const sc2 = document.createElement('canvas'), sx = sc2.getContext('2d', { willReadFrequently: true });
@@ -2829,9 +2923,9 @@ async function vectorSVG(spec, outW, fill, t, rest, merge) {
   for (const l of ls) {
     const d = l.d, gid = `id="${idOf(l.name)}" data-name="${esc(l.name)}"`;
     if (d.orig) {   // the artwork itself, still vector
-      const h = l.w * l.vh / l.vw;
+      const e = ext(l), w = l.w * e.fx, h = l.w * l.vh / l.vw * e.fy;
       parts.push(`<g ${gid} transform="translate(${n2((l.x - spec.ox) * s)} ${n2((l.y - spec.oy) * s)})${l.rot ? ` rotate(${n2(l.rot)})` : ''}"${l.tone < 1 ? ` opacity="${n2(l.tone)}"` : ''}>` +
-        l.svg.replace(/^<svg\b/, `<svg x="${n2(-l.w * s / 2)}" y="${n2(-h * s / 2)}" width="${n2(l.w * s)}" height="${n2(h * s)}" preserveAspectRatio="xMidYMid meet"`) + '</g>');
+        artSvg(l).replace(/^<svg\b/, `<svg x="${n2(-w * s / 2)}" y="${n2(-h * s / 2)}" width="${n2(w * s)}" height="${n2(h * s)}" preserveAspectRatio="xMidYMid meet"`) + '</g>');
       continue;
     }
     const dd = d.mode === 'text' ? Object.assign({}, d, { tfontCSS: fontCSS(d.tfont) }) : d, shp = SHAPES.has(d.mode), cell = Math.max(1, Math.round(d.pixel * s));
@@ -3374,7 +3468,10 @@ async function connect(hadLocal) {
 
 /* versions: earlier releases are kept as files under versions/ and open full-window over the current one */
 const VERSIONS = [
-  { v: 'B18', label: 'Phone layout: docked toolbars, Controls as a bottom sheet', date: '18 Dec 2026', file: null },
+  { v: 'B21', label: 'Outline renamed Stroke, moved to Colour', date: '19 Dec 2026', file: null },
+  { v: 'B20', label: 'Outline dithers in its own colour, separate from the fill', date: '19 Dec 2026', file: 'versions/b20.html' },
+  { v: 'B19', label: 'Outline on a layer\u2019s shapes, dithered with them', date: '19 Dec 2026', file: 'versions/b19.html' },
+  { v: 'B18', label: 'Phone layout: docked toolbars, Controls as a bottom sheet', date: '18 Dec 2026', file: 'versions/b18.html' },
   { v: 'B17', label: 'Always light: no dark mode or forced darkening', date: '14 Dec 2026', file: 'versions/b17.html' },
   { v: 'B16', label: 'New viewers start with the studio’s panel arrangement', date: '14 Dec 2026', file: 'versions/b16.html' },
   { v: 'B15', label: 'Panel arrangement saved with the layout', date: '14 Dec 2026', file: 'versions/b15.html' },
