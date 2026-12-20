@@ -2974,8 +2974,40 @@ function imgRefresh() {
 /* files go through the viewer's downloads capability on claude.ai (it asks before saving); outside it, a plain link */
 let DLNS = null;
 const dlns = () => DLNS || (DLNS = (window.claude && window.claude.use ? Promise.resolve(window.claude.use('downloads')) : Promise.resolve(undefined)).catch(() => null));
+/* credit metadata in exported images: names the tool, never claims the user's artwork (no author or copyright fields) */
+const CREDIT = 'Made in ‘Dither Me’ by ‘Art of Packaging’ (www.packaging.art), branding and graphic design studio';
+const CREDIT_ASCII = "Made in 'Dither Me' by 'Art of Packaging' (www.packaging.art), branding and graphic design studio";
+const TOOL = 'Dither Me by Art of Packaging (dither.packaging.art)';
+const XMP = '<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmpRights="http://ns.adobe.com/xap/1.0/rights/"><xmp:CreatorTool>' + TOOL + '</xmp:CreatorTool><dc:description><rdf:Alt><rdf:li xml:lang="x-default">' + CREDIT + '</rdf:li></rdf:Alt></dc:description><xmpRights:WebStatement>https://www.packaging.art/</xmpRights:WebStatement></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>';
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = ~0; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of a) { o.set(x, i); i += x.length; } return o; };
+const utf8 = t => new TextEncoder().encode(t), latin = t => Uint8Array.from(t, ch => ch.charCodeAt(0) & 255);
+const pngChunk = (type, data) => { const tb = latin(type), td = cat(tb, data), o = new Uint8Array(12 + data.length), v = new DataView(o.buffer);
+  v.setUint32(0, data.length); o.set(td, 4); v.setUint32(8 + data.length, crc32(td)); return o; };
+const iTXt = (key, text) => pngChunk('iTXt', cat(latin(key), new Uint8Array([0, 0, 0, 0, 0]), utf8(text)));
+async function withCredit(blob) {
+  try {
+    const u = new Uint8Array(await blob.arrayBuffer());
+    if (blob.type === 'image/png' && u[1] === 0x50 && u[12] === 0x49 && u[13] === 0x48) {   // after IHDR
+      const at = 33;
+      return new Blob([cat(u.subarray(0, at), pngChunk('tEXt', cat(latin('Software'), new Uint8Array([0]), latin(TOOL))), iTXt('Comment', CREDIT), iTXt('XML:com.adobe.xmp', XMP), u.subarray(at))], { type: blob.type });
+    }
+    if (blob.type === 'image/jpeg' && u[0] === 0xff && u[1] === 0xd8) {   // after SOI and the JFIF APP0, if present
+      let at = 2; if (u[2] === 0xff && u[3] === 0xe0) at = 4 + ((u[4] << 8) | u[5]);
+      const seg = (m, d) => { const o = new Uint8Array(4 + d.length); o[0] = 0xff; o[1] = m; o[2] = (d.length + 2) >> 8; o[3] = (d.length + 2) & 255; o.set(d, 4); return o; };
+      return new Blob([cat(u.subarray(0, at), seg(0xe1, cat(latin('http://ns.adobe.com/xap/1.0/'), new Uint8Array([0]), utf8(XMP))), seg(0xfe, latin(CREDIT_ASCII)), u.subarray(at))], { type: blob.type });
+    }
+    if (blob.type === 'image/gif' && u[0] === 0x47 && u[1] === 0x49) {   // comment extension after the global colour table
+      const at = 13 + (u[10] & 0x80 ? 3 * (1 << ((u[10] & 7) + 1)) : 0), t = latin(CREDIT_ASCII);
+      return new Blob([cat(u.subarray(0, at), new Uint8Array([0x21, 0xfe, t.length]), t, new Uint8Array([0]), u.subarray(at))], { type: blob.type });
+    }
+  } catch (e) {}
+  return blob;
+}
 async function save(blob, name) {
   window.dpTrack?.('export', { format: String(name).split('.').pop().toLowerCase() });
+  blob = await withCredit(blob);
   const ns = await dlns();
   if (ns) {
     try { await ns.save({ filename: name, data: blob }); return 'Saved ' + name + '.'; }
