@@ -3548,7 +3548,8 @@ async function connect(hadLocal) {
 
 /* versions: earlier releases are kept as files under versions/ and open full-window over the current one */
 const VERSIONS = [
-  { v: 'B24', label: 'Renamed Dither Me; toolbar switches; corner link; page title, description and analytics', date: '20 Dec 2026', file: null },
+  { v: 'B25', label: 'Analytics: clicks through to Art of Packaging', date: '20 Dec 2026', file: null },
+  { v: 'B24', label: 'Renamed Dither Me; toolbar switches; corner link; page title, description and analytics', date: '20 Dec 2026', file: 'versions/b24.html' },
   { v: 'B23', label: 'Base and Ripple move to a Tone group; Boost greys out with both lights off', date: '20 Dec 2026', file: 'versions/b23.html' },
   { v: 'B22', label: 'Sentences: dense tone by font weight; Inter and JetBrains Mono', date: '20 Dec 2026', file: 'versions/b22.html' },
   { v: 'B21', label: 'Outline renamed Stroke, moved to Colour', date: '19 Dec 2026', file: 'versions/b21.html' },
@@ -3677,6 +3678,11 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
   a.addEventListener('click', e => { if (moved) { e.preventDefault(); moved = false; } });
   a.addEventListener('dragstart', e => e.preventDefault());
 }
+/* analytics: clicks through to packaging.art, from the corner link or the toolbar tagline (a drag is not a click) */
+document.addEventListener('click', e => {
+  const l = e.target.closest && e.target.closest('a[href^="https://www.packaging.art"]');
+  if (l && !e.defaultPrevented) window.dpTrack?.('aofp_click', { placement: l.id === 'aofp' ? 'corner_link' : 'toolbar', link_url: l.href, transport_type: 'beacon' });
+});
 </script>
 </body>
 </html>
