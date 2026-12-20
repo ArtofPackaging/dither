@@ -40,7 +40,8 @@
   window.dpTrack = function (n, p) { try { gtag('event', n, p || {}); } catch (e) {} };
 })();
 </script>
-<meta name="claude:search" content="A browser playground for live dithering of SVG artwork and images. Compositions sit in tabs and share Webflow-style breakpoints whose layout, effects and colours cascade from desktop. Layers move, resize, rotate, reorder and take a stroke traced on their shapes that dithers in its own colour, with 30 methods (Bayer, blue noise, error diffusion, halftone shapes, ASCII, sentences), tone levels, colours with opacity and saved swatches, two-way motion (spotlight, wipe, flowing noise), position jitter (CRT, glitch, shake) and breathing. Exports Webflow embeds that switch by screen width, PNG, JPG, GIF and vector SVG. Works on phones. Older versions stay viewable.">
+<meta name="claude:search" content="A browser playground for live dithering of SVG artwork and images. Compositions sit in tabs and share Webflow-style breakpoints whose layout, effects and colours cascade from desktop. Layers move, resize, rotate, reorder and take a stroke traced on their shapes that dithers in its own colour, with 30 methods (Bayer, blue noise, error diffusion, halftone shapes, ASCII, sentences), tone levels, colours with opacity and saved swatches, two-way motion (spotlight, wipe, flowing noise), position jitter (CRT, glitch, shake) and breathing. Sentence dithers can set tone by letter weight. Exports Webflow embeds that switch by screen width, PNG, JPG, GIF and vector SVG. Works on phones. Older versions stay viewable.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=JetBrains+Mono:wght@100..800&display=swap">
 <style>
 :root{color-scheme:only light;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--panel:light-dark(#f6f6f6,#171717);--red:#e4002b;--hl:#39ff14;--on-hl:#0a0a0a}
 :root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:only light}   /* always light: no dark theme, no forced darkening */
@@ -368,12 +369,13 @@ select option{background:var(--bg);color:var(--ink)}
       <div id="textBox" class="sub">
         <label for="tText" class="lbl">Text</label>
         <textarea id="tText" rows="3" spellcheck="false"></textarea>
-        <div class="row"><label for="tTone">Tone by</label><select id="tTone"><option value="presence" title="Letters appear or drop out, dithered">Presence</option><option value="size" title="Letters grow with darkness">Letter size</option></select><span></span></div>
+        <div class="row"><label for="tTone">Tone by</label><select id="tTone"><option value="presence" title="Letters appear or drop out, dithered">Presence</option><option value="size" title="Letters grow with darkness">Letter size</option><option value="weight" title="Every cell holds a letter; darker tones use heavier weights">Weight (dense)</option></select><span></span></div>
         <div class="row"><label for="tFlow">Flow</label><select id="tFlow"><option value="shape" title="Each letter keeps its place; dithering hides some">Steady</option><option value="ink" title="Text runs on through visible cells only, so the sentence stays readable but moves as the motion changes">Reflow</option></select><span></span></div>
         <div class="row"><label for="tFont">Font</label><select id="tFont"></select><span></span></div>
         <p class="note" id="tFontNote">Site font uses the font of the Webflow page the embed sits on. Here it previews in Helvetica, this playground's font.</p>
         <div class="row"><label for="tWeight">Weight</label><select id="tWeight"></select><span></span></div>
         <p class="note" id="tWeightNote"></p>
+        <p class="note" id="tWtNote" hidden>Every cell gets a letter, from Thin 100 in light areas to Black 900 in dark ones. Use a font with all nine weights, such as Inter or JetBrains Mono; others only show the weights they have.</p>
         <div id="tSl"></div>
         <label class="chk"><input id="tUpper" type="checkbox"> Uppercase</label>
         <label class="chk"><input id="tSpace" type="checkbox"> Keep spaces between words</label>
@@ -767,7 +769,7 @@ const dmBlit = function dmBlit(ctx, buf, X, Y, W, H, J) {
 };
 /* text cell size in device px: columns follow the font's average letter width plus letter spacing, rows follow line height */
 const dmTextBox = function dmTextBox(o, size) {
-  var C = dmDither.c || (dmDither.c = {}), fam = o.tfontCSS || 'ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace', wt = o.tweight || '700';
+  var C = dmDither.c || (dmDither.c = {}), fam = o.tfontCSS || 'ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace', wt = o.ttone === 'weight' ? '500' : o.tweight || '700';
   var s0 = String(o.text || 'TEXT ').replace(/\s+/g, ' '); if (o.tupper) s0 = s0.toUpperCase();
   var key = 'tb|' + wt + '|' + fam + '|' + s0, adv = C[key];
   if (adv == null) {
@@ -800,22 +802,22 @@ const dmDither = function dmDither(c, val, out, o, P, cell, pose, cellH, fsz) {
     if (!C.bn) { var raw = atob(DM_BN); C.bn = new Float32Array(raw.length); for (var z = 0; z < raw.length; z++) C.bn[z] = (raw.charCodeAt(z) + 0.5) / 256; }
     return C.bn;
   }
-  /* Text: a sentence flows through the shape one character per cell; tone shows as presence (dithered) or size */
+  /* Text: a sentence flows through the shape one character per cell; tone shows as presence (dithered), size, or weight (every cell filled, Thin 100 to Black 900) */
   if (mode === 'text') {
     var src0 = String(o.text || 'TEXT ').replace(/\s+/g, ' '); if (o.tupper) src0 = src0.toUpperCase();
     var tx = Array.from(o.tspace === false ? src0.replace(/ /g, '') : src0); if (!tx.length) tx = ['#'];
-    var twt = o.tweight || '700', sizeT = o.ttone === 'size', reflow = o.tflow === 'ink', BNt = sizeT ? null : bnT();
+    var twt = o.tweight || '700', sizeT = o.ttone === 'size', wtT = o.ttone === 'weight', reflow = o.tflow === 'ink', BNt = sizeT || wtT ? null : bnT();
     var fam = o.tfontCSS || 'ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace', cw = cell, chh = cellH || cell, fs = fsz || cell;
     var gcT = C.tc || (C.tc = document.createElement('canvas')), gxT = gcT.getContext('2d', { willReadFrequently: true });
     var pad = Math.ceil(fs * 0.45), gw = cw + 2 * pad;   /* glyphs may spill into neighbouring cells, so tight tracking doesn't clip wide letters */
     function glyph(ch, lv) {
-      var key = 't' + cw + 'x' + chh + '|' + fs + '|' + twt + '|' + fam + '|' + lv + '|' + ch, g = C[key]; if (g) return g;
+      var gw8 = wtT ? String(100 + 100 * lv) : twt, key = 't' + cw + 'x' + chh + '|' + fs + '|' + gw8 + '|' + (sizeT ? 's' : '') + fam + '|' + lv + '|' + ch, g = C[key]; if (g) return g;
       if (gcT.width !== gw || gcT.height !== chh) { gcT.width = gw; gcT.height = chh; }
       gxT.clearRect(0, 0, gw, chh); gxT.fillStyle = '#000'; gxT.textAlign = 'center'; gxT.textBaseline = 'middle';
-      gxT.font = twt + ' ' + Math.max(3, Math.round(fs * (sizeT ? 0.3 + 0.85 * lv / 7 : 1))) + 'px ' + fam;
+      gxT.font = gw8 + ' ' + Math.max(3, Math.round(fs * (sizeT ? 0.3 + 0.85 * lv / 7 : 1))) + 'px ' + fam;
       gxT.fillText(ch, gw / 2, chh / 2 + fs * 0.05);
       var dd = gxT.getImageData(0, 0, gw, chh).data, pts = [];
-      for (var z = 0; z < gw * chh; z++) if (dd[z * 4 + 3] > 110) pts.push(((z / gw) | 0), (z % gw) - pad);
+      for (var z = 0; z < gw * chh; z++) if (dd[z * 4 + 3] > (wtT ? 40 : 110)) pts.push(((z / gw) | 0), (z % gw) - pad);   /* light weights keep their hairlines */
       return (C[key] = pts);
     }
     var cwt = w * cw, bh = h * chh, inkT = P[S1], papT = P[0], idx = 0, pyT, marks = [];
@@ -823,6 +825,7 @@ const dmDither = function dmDither(c, val, out, o, P, cell, pose, cellH, fsz) {
       var o0t = y * chh * cwt + x * cw, vt = val[i], onT, lvT = 7, fillc = 0;
       if (b[i] > 0) {
         if (sizeT) { lvT = Math.round(vt * 7); onT = lvT > 0; }
+        else if (wtT) { lvT = Math.min(8, Math.floor(vt * 9)); onT = vt > 0.04; }
         else { var gxt = x + ox, gyt = y + oy; onT = vt > BNt[(((gyt % 64) + 64) % 64) * 64 + (((gxt % 64) + 64) % 64)]; }
         var ch = tx[idx % tx.length];
         if (!reflow || onT) idx++;
@@ -1110,6 +1113,7 @@ const dmRuntime = function dmRuntime() {
     use(st);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { L.forEach(function (o) { if (o.mode === 'text') o.R = {}; }); });
     if (document.fonts && document.fonts.ready && L.some(function (o) { return o.mode === 'text'; })) document.fonts.ready.then(function () { dmDither.c = {}; frame(performance.now()); wake(); });
+    if (document.fonts && document.fonts.load) { var fl = []; L.forEach(function (o) { if (o.mode === 'text') for (var w = 100; w <= 900; w += 100) fl.push(document.fonts.load(w + ' 20px ' + o.tfontCSS).catch(function () {})); }); if (fl.length) Promise.all(fl).then(function () { dmDither.c = {}; L.forEach(function (o) { if (o.mode === 'text') o.R = {}; }); frame(performance.now()); wake(); }); }
     function geo() {
       var r = el.getBoundingClientRect(); if (!r.width || !r.height) return false;
       var dpr = Math.min(window.devicePixelRatio || 1, 2), sc = Math.min(r.width / aw, r.height / ah);
@@ -1368,7 +1372,16 @@ const FONTS = [['site','Site font',''],['mono','Monospace','ui-monospace,Menlo,C
   ['arial','Arial','Arial,Helvetica,sans-serif'],['helvetica','Helvetica','Helvetica,Arial,sans-serif'],['verdana','Verdana','Verdana,Geneva,sans-serif'],
   ['tahoma','Tahoma','Tahoma,Verdana,sans-serif'],['trebuchet','Trebuchet MS','"Trebuchet MS",Helvetica,sans-serif'],['impact','Impact','Impact,"Arial Black",sans-serif'],
   ['times','Times New Roman','"Times New Roman",Times,serif'],['georgia','Georgia','Georgia,serif'],['garamond','Garamond','Garamond,"Times New Roman",serif'],
-  ['courier','Courier New','"Courier New",Courier,monospace'],['brush','Brush Script MT','"Brush Script MT",cursive']];
+  ['courier','Courier New','"Courier New",Courier,monospace'],['brush','Brush Script MT','"Brush Script MT",cursive'],
+  ['inter','Inter (all weights)','Inter,Helvetica,Arial,sans-serif'],['jetbrains','JetBrains Mono (all weights)','"JetBrains Mono",ui-monospace,Menlo,monospace']];
+/* web fonts with every weight, from Google Fonts; the embed links them when a layer uses one */
+const GFONTS = { inter: 'Inter:wght@100..900', jetbrains: 'JetBrains+Mono:wght@100..800' };
+function loadFontWeights(key) {   // canvas text alone doesn't make the browser fetch a web font
+  if (!document.fonts || !document.fonts.load || !GFONTS[key] || loadFontWeights.done.has(key)) return;
+  loadFontWeights.done.add(key);
+  const fam = fontCSS(key); Promise.all(WEIGHTS.map(([w]) => document.fonts.load(`${w} 20px ${fam}`).catch(() => {}))).then(() => { dmDither.c = {}; WINFO.delete(fam); RT.forEach(r => r.R.clear()); refreshWeights(); kick(); });
+}
+loadFontWeights.done = new Set();
 const fontCSS = key => key === 'site' || !key ? getComputedStyle(document.body).fontFamily : (FONTS.find(f => f[0] === key) || FONTS[1])[2];
 const RAMPS = [['standard','Standard',' .:-=+*#%@'],['detailed','Detailed (70)',' .\'`^",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$'],
   ['blocks','Blocks',' ░▒▓█'],['binary','Binary','01'],['dots','Dots',' ·•●'],['hatch','Hatching',' -=≡#'],['custom','Custom','']];
@@ -2206,7 +2219,7 @@ function modeUI(d) {
   $('textBox').hidden = d.mode !== 'text';
   if (d.mode === 'text') {
     if (document.activeElement !== $('tText')) $('tText').value = d.text;
-    refreshWeights(); $('tTone').value = d.ttone; $('tFlow').value = d.tflow; $('tFont').value = d.tfont || 'site'; $('tFontNote').hidden = (d.tfont || 'site') !== 'site';
+    refreshWeights(); { const wm = d.ttone === 'weight'; $('tWeight').parentNode.hidden = wm; if (wm) $('tWeightNote').hidden = true; $('tWtNote').hidden = !wm; loadFontWeights(d.tfont); } $('tTone').value = d.ttone; $('tFlow').value = d.tflow; $('tFont').value = d.tfont || 'site'; $('tFontNote').hidden = (d.tfont || 'site') !== 'site';
     $('tUpper').checked = !!d.tupper; $('tSpace').checked = d.tspace !== false; $('tNote').hidden = d.pixel >= 8;
   }
   if (d.mode === 'ascii') {
@@ -2676,10 +2689,11 @@ function buildCode(scs) {
   });
   const allV = all.concat(scs.flatMap(sc => sc.vars.flatMap(x => x.e.layers.filter(l => sc.layers.some(y => y.id === l.id)))));
   const fns = Object.assign({ dmBase, dmCrop, dmEase, dmPose, dmField, dmTextBox, dmDither }, allV.some(l => l.d.animate !== false && ((l.d.jit && l.d.jit !== 'off') || l.d.flk === 'breathe')) ? { dmEnv } : {}, allV.some(l => l.d.animate !== false && l.d.jit && l.d.jit !== 'off') ? { dmJit, dmBlit } : {}, allV.some(l => l.d.animate !== false && l.d.flk === 'breathe') ? { dmFlick } : {}), used = new Set(allV.map(l => l.d.mode));
-  const needBN = used.has('blue') || allV.some(l => (l.d.mode === 'ascii' && l.d.adith !== false) || (l.d.mode === 'text' && l.d.ttone !== 'size'));
+  const needBN = used.has('blue') || allV.some(l => (l.d.mode === 'ascii' && l.d.adith !== false) || (l.d.mode === 'text' && l.d.ttone !== 'size' && l.d.ttone !== 'weight'));
   const js = '(function(){if(window.__ditherMark){window.__ditherMark();return;}\nvar DM_BN=' + JSON.stringify(needBN ? DM_BN : '') + ',DM_OS=' + JSON.stringify(used.has('ostro') ? DM_OS : []) + ',\n' + Object.keys(fns).map(n => n + '=' + fns[n].toString()).join(',\n') + ';\n(' + dmRuntime.toString() + ')();\n})();';
+  const gf = [...new Set(allV.filter(l => l.d.mode === 'text' && GFONTS[l.d.tfont]).map(l => GFONTS[l.d.tfont]))];
   return `<!-- Live dither embed, made in Dither playground. Paste into a Webflow Code Embed.${multi ? ' One block per composition; they share the script below.' : ''} -->
-${blocks.join('\n')}
+${gf.length ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${gf.map(f => 'family=' + f).join('&amp;')}&amp;display=swap">\n` : ''}${blocks.join('\n')}
 <style>
 .dither-mark{position:relative;width:100%;overflow:hidden;touch-action:pan-y}
 .dither-mark>svg{display:block;width:100%;height:auto}
@@ -3024,17 +3038,17 @@ async function vectorSVG(spec, outW, fill, t, rest, merge) {
       } else {
         let src0 = String(d.text || 'TEXT ').replace(/\s+/g, ' '); if (d.tupper) src0 = src0.toUpperCase();
         let tx = Array.from(d.tspace === false ? src0.replace(/ /g, '') : src0); if (!tx.length) tx = ['#'];
-        const wt = d.tweight || '700', sizeT = d.ttone === 'size', reflow = d.tflow === 'ink', fam = dd.tfontCSS, gm = new Map();
-        textAttrs = ` font-family="${esc(fam)}" font-weight="${wt}"`;
+        const wt = d.tweight || '700', sizeT = d.ttone === 'size', wtT = d.ttone === 'weight', reflow = d.tflow === 'ink', fam = dd.tfontCSS, gm = new Map();
+        textAttrs = ` font-family="${esc(fam)}"${wtT ? '' : ` font-weight="${wt}"`}`;
         let k = 0;
         for (let y = 0, i = 0; y < c.h; y++) for (let x = 0; x < c.w; x++, i++) {
           if (c.b[i] <= 0) continue; const v = val[i]; let on, lv = 7;
-          if (sizeT) { lv = Math.round(v * 7); on = lv > 0; } else { const gx2 = x + c.x0 + pose.ox, gy2 = y + c.y0 + pose.oy; on = v > BN[(((gy2 % 64) + 64) % 64) * 64 + (((gx2 % 64) + 64) % 64)]; }
+          if (sizeT) { lv = Math.round(v * 7); on = lv > 0; } else if (wtT) { lv = Math.min(8, Math.floor(v * 9)); on = v > .04; } else { const gx2 = x + c.x0 + pose.ox, gy2 = y + c.y0 + pose.oy; on = v > BN[(((gy2 % 64) + 64) % 64) * 64 + (((gx2 % 64) + 64) % 64)]; }
           const chr = tx[k % tx.length]; if (!reflow || on) k++;
           if (!on || chr === ' ') continue;
-          const size = Math.max(3, Math.round(cell * (sizeT ? .3 + .85 * lv / 7 : 1))), key = chr + '|' + size;
-          if (!gm.has(key)) gm.set(key, glyph(chr, `${wt} ${size}px ${fam}`, size, cell)); const g = gm.get(key);
-          add(ink, `<text x="${n2(X(x, y) + cw / 2 - g.w / 2)}" y="${n2(Y(y) + ch / 2 + g.base)}"${sizeT ? ` font-size="${size}"` : ''}>${esc(chr)}</text>`);
+          const size = Math.max(3, Math.round(cell * (sizeT ? .3 + .85 * lv / 7 : 1))), w8 = wtT ? 100 + 100 * lv : wt, key = chr + '|' + size + '|' + w8;
+          if (!gm.has(key)) gm.set(key, glyph(chr, `${w8} ${size}px ${fam}`, size, cell)); const g = gm.get(key);
+          add(ink, `<text x="${n2(X(x, y) + cw / 2 - g.w / 2)}" y="${n2(Y(y) + ch / 2 + g.base)}"${sizeT ? ` font-size="${size}"` : ''}${wtT ? ` font-weight="${w8}"` : ''}>${esc(chr)}</text>`);
         }
         if (!sizeT) textAttrs += ` font-size="${cell}"`;
       }
@@ -3506,7 +3520,8 @@ async function connect(hadLocal) {
 
 /* versions: earlier releases are kept as files under versions/ and open full-window over the current one */
 const VERSIONS = [
-  { v: 'B22', label: 'Page title, description, sharing preview and analytics', date: '19 Dec 2026', file: null },
+  { v: 'B23', label: 'Page title, description, sharing preview and analytics', date: '20 Dec 2026', file: null },
+  { v: 'B22', label: 'Sentences: dense tone by font weight; Inter and JetBrains Mono', date: '19 Dec 2026', file: 'versions/b22.html' },
   { v: 'B21', label: 'Outline renamed Stroke, moved to Colour', date: '19 Dec 2026', file: 'versions/b21.html' },
   { v: 'B20', label: 'Outline dithers in its own colour, separate from the fill', date: '19 Dec 2026', file: 'versions/b20.html' },
   { v: 'B19', label: 'Outline on a layer\u2019s shapes, dithered with them', date: '19 Dec 2026', file: 'versions/b19.html' },
