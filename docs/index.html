@@ -190,13 +190,13 @@ main{position:fixed;inset:0;background:var(--panel);overflow:hidden}
 #aofpWrap.drag .row,#aofpWrap.drag .row *{cursor:grabbing}
 #aofp{position:relative;z-index:1;display:inline-flex;gap:.35em;align-items:center;padding:4px 7px;border-radius:5px;background:#0a0a0a;color:#fff;text-decoration:none;white-space:nowrap;cursor:inherit;-webkit-user-drag:none}
 #aofp b{font-weight:800;color:#fff}#aofp span{color:var(--hl,#39ff14)}
-#aofpMore{margin-left:-10px;padding:4px 10px 4px 18px;border:0;border-radius:999px;background:#fff;color:#0a0a0a;font:inherit;white-space:nowrap;cursor:pointer}
+#aofpMore{display:inline-flex;align-items:center;gap:4px;margin-left:-5px;padding:4px 7px 4px 12px;border:0;border-radius:0 5px 5px 0;background:#fff;color:#0a0a0a;font:inherit;white-space:nowrap;cursor:pointer}
 #aofpMore:hover{background:#f1f1f1}
-#aofpMore::after{content:"";display:inline-block;width:0;height:0;margin-left:5px;vertical-align:1px;border:3.5px solid transparent;border-bottom:4px solid currentColor;border-top:0}
-#aofpMore[aria-expanded=true]::after{border-bottom:0;border-top:4px solid currentColor}
-#aofpWrap.down #aofpMore::after{transform:scaleY(-1)}
+#aofpMore svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;transition:transform .15s}
+#aofpMore[aria-expanded=true] svg,#aofpWrap.down #aofpMore svg{transform:rotate(180deg)}
+#aofpWrap.down #aofpMore[aria-expanded=true] svg{transform:none}
 #aofp:focus-visible,#aofpMore:focus-visible{outline:2px solid var(--hl,#39ff14);outline-offset:2px}
-#aofpAbout{position:absolute;left:0;bottom:calc(100% + 8px);width:min(400px,calc(100vw - 24px));max-height:min(62vh,480px);overflow:auto;background:#fff;color:#111;border-radius:10px;padding:16px 18px;box-shadow:0 10px 28px rgba(0,0,0,.22);font:400 13px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;cursor:auto}
+#aofpAbout{position:absolute;left:0;bottom:calc(100% + 8px);width:min(400px,calc(100vw - 16px));max-height:min(62vh,480px);box-sizing:border-box;overflow:auto;background:#fff;color:#111;border-radius:10px;padding:16px 18px;box-shadow:0 10px 28px rgba(0,0,0,.22);font:400 13px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;cursor:auto}
 #aofpWrap.down #aofpAbout{bottom:auto;top:calc(100% + 8px)}
 #aofpAbout h2{margin:0 0 8px;font-size:15px;line-height:1.25;font-weight:800}
 #aofpAbout p{margin:0 0 8px}#aofpAbout p:last-child{margin:0}#aofpAbout a{color:inherit}
@@ -488,7 +488,7 @@ select option{background:var(--bg);color:var(--ink)}
     <p>Layer artwork, set colours and tone, then bring it to life with a cursor-following spotlight, wipes, flowing noise, glitch and CRT effects.</p>
     <p>When you’re done, copy a responsive Webflow embed that works as soon as it’s pasted, with breakpoints and animation built in. Or export vector SVG for Adobe Illustrator and Figma, and PNG, JPG or animated GIF for Adobe Photoshop. No sign-up, and your artwork never leaves your browser.</p>
 </section>
-<div class="row" title="Drag to move"><a id="aofp" href="https://www.packaging.art/" target="_blank" draggable="false" aria-label="Dither Me by Art of Packaging (packaging.art)"><b>Dither Me</b> <span>by Art of Packaging</span></a><button type="button" id="aofpMore" aria-expanded="false" aria-controls="aofpAbout">About</button></div>
+<div class="row" title="Drag to move"><a id="aofp" href="https://www.packaging.art/" target="_blank" draggable="false" aria-label="Dither Me by Art of Packaging (packaging.art)"><b>Dither Me</b> <span>by Art of Packaging</span></a><button type="button" id="aofpMore" aria-expanded="false" aria-controls="aofpAbout">About<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button></div>
 </div>
 
 <style>
@@ -3683,7 +3683,12 @@ window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.
   const put = (x, y) => { const r = row.getBoundingClientRect(), W = innerWidth, H = innerHeight;
     x = Math.max(4, Math.min(W - r.width - 4, x)); y = Math.max(4, Math.min(H - r.height - 4, y));
     Object.assign(w.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' }); };
-  const flip = () => { const r = row.getBoundingClientRect(); w.classList.toggle('down', r.top < Math.min(innerHeight * .62, 480) + 24); };
+  const flip = () => {   // open toward the side with more room, never past the window edges
+    const r = row.getBoundingClientRect(), M = 8, G = 8, up = r.top - G - M, dn = innerHeight - r.bottom - G - M;
+    box.style.maxHeight = ''; const want = Math.min(box.scrollHeight, innerHeight * .62, 480);
+    const down = up < want && dn > up; w.classList.toggle('down', down);
+    box.style.maxHeight = Math.max(80, Math.min(want, down ? dn : up)) + 'px';
+    const bw = box.offsetWidth; box.style.left = Math.max(M - r.left, Math.min(0, innerWidth - M - bw - r.left)) + 'px'; };
   let saved = null; try { saved = JSON.parse(localStorage.getItem(K)); } catch (e) {}
   if (saved && saved.length === 2) put(saved[0] * innerWidth, saved[1] * innerHeight);
   addEventListener('resize', () => { if (w.style.left) { const r = row.getBoundingClientRect(); put(r.left, r.top); } if (!box.hidden) flip(); });
