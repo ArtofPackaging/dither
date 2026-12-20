@@ -32,7 +32,7 @@
 (function () {
   var ID = 'G-XXXXXXXXXX';
   window.dpTrack = function () {};
-  if (location.hostname !== 'dither.packaging.art' || window.claude || !/^G-[A-Z0-9]{6,}$/.test(ID) || ID === 'G-XXXXXXXXXX') return;
+  if (location.hostname !== 'dither.packaging.art' || location.pathname.indexOf('/versions/') === 0 || window.claude || !/^G-[A-Z0-9]{6,}$/.test(ID) || ID === 'G-XXXXXXXXXX') return;
   window.dataLayer = window.dataLayer || [];
   function gtag() { dataLayer.push(arguments); }
   window.gtag = gtag; gtag('js', new Date()); gtag('config', ID);
