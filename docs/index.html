@@ -2724,7 +2724,7 @@ function compositeSVG(round, withData, sc = exportScope()) {
     }
     return `<g${withData ? layerAttrs(l) : ''}${off ? ' data-hidden="true" display="none"' : ''}${vd} transform="${base}"${l.tone < 1 ? ` opacity="${r2(l.tone)}"` : ''}>${inner}</g>`;
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">${parts.join(withData ? '\n' : '')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" aria-hidden="true"${withData ? ' data-credit="Made in ‘Dither Me’ by ‘Art of Packaging’ (www.packaging.art), branding and graphic design studio"' : ''}>${withData ? '<desc>Made in ‘Dither Me’ by ‘Art of Packaging’ (www.packaging.art), branding and graphic design studio</desc>\n' : ''}${parts.join(withData ? '\n' : '')}</svg>`;
 }
 function buildCode(scs) {
   const round = $('eRound').checked, multi = scs.length > 1, all = scs.flatMap(sc => sc.layers);
@@ -2740,7 +2740,7 @@ function buildCode(scs) {
   const needBN = used.has('blue') || allV.some(l => (l.d.mode === 'ascii' && l.d.adith !== false) || (l.d.mode === 'text' && l.d.ttone !== 'size' && l.d.ttone !== 'weight'));
   const js = '(function(){if(window.__ditherMark){window.__ditherMark();return;}\nvar DM_BN=' + JSON.stringify(needBN ? DM_BN : '') + ',DM_OS=' + JSON.stringify(used.has('ostro') ? DM_OS : []) + ',\n' + Object.keys(fns).map(n => n + '=' + fns[n].toString()).join(',\n') + ';\n(' + dmRuntime.toString() + ')();\n})();';
   const gf = [...new Set(allV.filter(l => l.d.mode === 'text' && GFONTS[l.d.tfont]).map(l => GFONTS[l.d.tfont]))];
-  return `<!-- Live dither embed, made in Dither Me by Art of Packaging (dither.packaging.art). Paste into a Webflow Code Embed.${multi ? ' One block per composition; they share the script below.' : ''} -->
+  return `<!-- Live dither embed. Made in ‘Dither Me’ by ‘Art of Packaging’ (www.packaging.art), branding and graphic design studio. dither.packaging.art. Paste into a Webflow Code Embed.${multi ? ' One block per composition; they share the script below.' : ''} -->
 ${gf.length ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${gf.map(f => 'family=' + f).join('&amp;')}&amp;display=swap">\n` : ''}${blocks.join('\n')}
 <style>
 .dither-mark{position:relative;width:100%;overflow:hidden;touch-action:pan-y}
@@ -3105,7 +3105,7 @@ async function vectorSVG(spec, outW, fill, t, rest, merge) {
     const body = order.filter(col => G.has(col)).map(col => `<g ${fa(col)}${col === ink ? textAttrs : ''}>${G.get(col).join('')}</g>`).join('\n');
     if (body) parts.push(`<g ${gid}>\n${body}\n</g>`);   // density was already applied to the coverage
   }
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<!-- Made in Dither Me by Art of Packaging (dither.packaging.art) -->\n<svg xmlns="http://www.w3.org/2000/svg" width="${OW}" height="${OH}" viewBox="0 0 ${OW} ${OH}">\n${parts.join('\n')}\n</svg>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!-- Made in ‘Dither Me’ by ‘Art of Packaging’ (www.packaging.art), branding and graphic design studio. dither.packaging.art -->\n<svg xmlns="http://www.w3.org/2000/svg" width="${OW}" height="${OH}" viewBox="0 0 ${OW} ${OH}" data-credit="Made in ‘Dither Me’ by ‘Art of Packaging’ (www.packaging.art), branding and graphic design studio">\n<desc>Made in ‘Dither Me’ by ‘Art of Packaging’ (www.packaging.art), branding and graphic design studio</desc>\n${parts.join('\n')}\n</svg>\n`;
 }
 $('iQ').addEventListener('input', () => { $('iQo').textContent = Math.round(+$('iQ').value * 100) + '%'; });
 async function jpgBlob() {   // drawn over a solid colour, since JPG has no transparency
