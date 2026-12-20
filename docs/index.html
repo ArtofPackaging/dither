@@ -28,18 +28,19 @@
 <meta name="twitter:image" content="https://dither.packaging.art/og.png">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Dither Playground", "alternateName": "Free Professional Dithering Tool by Art of Packaging", "url": "https://dither.packaging.art/", "description": "Free professional dithering tool by Art of Packaging. Dither SVG and images live with 30 methods and motion. Export PNG, JPG, GIF, SVG or Webflow embeds.", "image": "https://dither.packaging.art/og.png", "applicationCategory": "DesignApplication", "operatingSystem": "Any", "browserRequirements": "Requires JavaScript", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "featureList": ["30 dithering methods: Bayer, blue noise, error diffusion, halftone, ASCII, sentences", "SVG and image layers with stroke, colour and opacity", "Motion, jitter and breathing effects", "Responsive breakpoints", "Export PNG, JPG, GIF, vector SVG and Webflow embeds"], "creator": {"@type": "Organization", "name": "Art of Packaging", "url": "https://packaging.art/"}}</script>
 <script>
-/* Google Tag Manager (GA4 is configured inside the container): only on the published site, never in the Claude artifact, on localhost or in archived copies under /versions/ */
+/* Google Analytics 4: only on the published site, never in the Claude artifact, on localhost or in archived copies under /versions/ */
 (function () {
-  var ID = 'GTM-K4DTK69T';
+  var ID = 'G-EPWZDD5HBY';
   window.dpTrack = function () {};
-  if (location.hostname !== 'dither.packaging.art' || location.pathname.indexOf('/versions/') === 0 || window.claude || !/^GTM-[A-Z0-9]{4,}$/.test(ID)) return;
+  if (location.hostname !== 'dither.packaging.art' || location.pathname.indexOf('/versions/') === 0 || window.claude || !/^G-[A-Z0-9]{6,}$/.test(ID)) return;
   window.dataLayer = window.dataLayer || [];
-  window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
-  var t = document.createElement('script'); t.async = true; t.src = 'https://www.googletagmanager.com/gtm.js?id=' + ID; document.head.appendChild(t);
-  window.dpTrack = function (n, p) { try { var o = { event: n }; for (var k in p || {}) o[k] = p[k]; window.dataLayer.push(o); } catch (e) {} };
+  function gtag() { dataLayer.push(arguments); }
+  window.gtag = gtag; gtag('js', new Date()); gtag('config', ID);
+  var t = document.createElement('script'); t.async = true; t.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID; document.head.appendChild(t);
+  window.dpTrack = function (n, p) { try { gtag('event', n, p || {}); } catch (e) {} };
 })();
 </script>
-<meta name="claude:search" content="A browser playground for live dithering of SVG artwork and images. Compositions sit in tabs and share Webflow-style breakpoints whose layout, effects and colours cascade from desktop. Layers move, resize, rotate, reorder and take a stroke traced on their shapes that dithers in its own colour, with 30 methods (Bayer, blue noise, error diffusion, halftone shapes, ASCII, sentences), tone levels, colours with opacity and saved swatches, two-way motion (spotlight, wipe, flowing noise), position jitter (CRT, glitch, shake) and breathing. Sentence dithers can set tone by letter weight. Exports Webflow embeds that switch by screen width, PNG, JPG, GIF and vector SVG. Works on phones. Older versions stay viewable.">
+<meta name="claude:search" content="A browser playground for live dithering of SVG artwork and images. Compositions sit in tabs and share Webflow-style breakpoints whose layout, effects and colours cascade from desktop. Layers move, resize, rotate, reorder and take a stroke traced on their shapes that dithers in its own colour, with 30 methods (Bayer, blue noise, error diffusion, halftone shapes, ASCII, sentences), tone levels, colours with opacity and saved swatches, two-way motion (spotlight, wipe, flowing noise), position jitter (CRT, glitch, shake) and breathing. Sentence dithers can set tone by letter weight; each layer's Tone (Base, Ripple) is separate from its Motion. Exports Webflow embeds that switch by screen width, PNG, JPG, GIF and vector SVG. Works on phones. Older versions stay viewable.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=JetBrains+Mono:wght@100..800&display=swap">
 <style>
 :root{color-scheme:only light;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--panel:light-dark(#f6f6f6,#171717);--red:#e4002b;--hl:#39ff14;--on-hl:#0a0a0a}
@@ -403,6 +404,10 @@ select option{background:var(--bg);color:var(--ink)}
       <div class="two" id="olBox"><div><label for="olc">Stroke colour</label><input id="olc" type="color"></div><div><label for="olw">Stroke width</label><input id="olw" type="number" min="0" max="500" step="0.5"></div></div>
       <label class="chk"><input id="olOnly" type="checkbox"> Stroke only (no fill)</label>
       <p class="note" id="olNote"></p>
+
+      <h3 data-sec="tone">Tone</h3>
+      <div id="toneSl"></div>
+      <p class="note" id="toneNote">Base sets how dark the layer dithers overall, and Ripple lays a wave over it. Both shape the still image too, with or without Animate.</p>
 
       <h3 data-sec="motion">Motion</h3>
       <label class="chk"><input id="animL" type="checkbox"> Animate</label>
@@ -2109,6 +2114,7 @@ $('lSl').innerHTML = LSL.map(slider).join('');
   box.insertBefore(row('wave'), $('ripGrp'));
   box.insertBefore($('lonRow'), $('loopGrp'));
   ['speed', 'dur'].forEach(k => box.append(row(k)));
+  $('toneSl').append(row('ambient'), row('wave'), $('ripGrp'));   // Base and Ripple shape the still image as well, so they sit in Tone, not Motion
 }
 $('lonRow').insertAdjacentHTML('beforebegin', '<div class="row" id="runitRow"><span class="rl" id="runitL">Radius in</span><div class="seg" id="runitSeg" role="group" aria-labelledby="runitL"><button type="button" data-v="pct" title="A share of the frame’s longest side: the light grows and shrinks with the frame">% frame</button><button type="button" data-v="px" title="Frame pixels: the light keeps its size against the artwork">px</button></div></div>');
 $('curGrp').insertAdjacentHTML('afterend', '<p class="note" id="radNote"></p>');
@@ -2127,7 +2133,7 @@ function radInfo(d) {   // each light's radius in frame px and cells, with a war
   const L = d.lon !== false ? one(d.radius, d.rpx, d.soft == null ? 1 : d.soft) : null, C = d.follow ? one(effV(d, 'crad'), effV(d, 'crpx'), effV(d, 'csoft')) : null;
   const t = (n, o) => `${n} ≈ ${Math.round(o.r)} px (${o.c < 10 ? o.c.toFixed(1) : Math.round(o.c)} cells), about ${Math.round(o.w)} px across`;
   const parts = [L && t('Loop light', L), C && t('cursor light', C)].filter(Boolean), low = [L, C].some(o => o && o.c < min);
-  $('radNote').textContent = !parts.length ? 'Both lights are off: only Base and Ripple show.' :
+  $('radNote').textContent = !parts.length ? 'Both lights are off, so Boost and the light settings do nothing. Base and Ripple, under Tone, still shape the layer.' :
     parts.join('; ').replace(/^./, m => m.toUpperCase()) + (d.runit === 'px' ? '.' : ` (frame ${F} px).`) +
     (low ? ` Under about ${ed ? '4–5' : 3} cells a light breaks up${ed ? ' and shimmers with error diffusion' : ''}: raise its radius or lower Cell size.` : '') +
     (d.lon === false && d.follow ? ' With the loop light off, the light only shows under a pointer, so touch screens never see it.' : '');
@@ -2249,6 +2255,7 @@ function motionUI(d) {
   $('runitSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (rp ? 'px' : 'pct')));
   $('rwSeg').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === (d.rwhere || 'all')));
   if (spot) radInfo(d);
+  { const dead = spot && d.lon === false && !d.follow, bRow = row('spot'); $('s-spot').disabled = dead; bRow.style.opacity = dead ? '.45' : ''; bRow.title = dead ? 'Boost lights the spotlight; turn on Loop light or Light follows cursor to use it' : ''; }
   const r = RT.get((cur() || {}).id), sv = r ? r.scrub : 1;
   $('scrub').value = sv; $('scrubO').textContent = Math.round(sv * 100) + '%'; paintRange($('scrub'));
   const notes = [];
@@ -3519,8 +3526,9 @@ async function connect(hadLocal) {
 
 /* versions: earlier releases are kept as files under versions/ and open full-window over the current one */
 const VERSIONS = [
-  { v: 'B23', label: 'Page title, description, sharing preview and analytics', date: '20 Dec 2026', file: null },
-  { v: 'B22', label: 'Sentences: dense tone by font weight; Inter and JetBrains Mono', date: '19 Dec 2026', file: 'versions/b22.html' },
+  { v: 'B24', label: 'Page title, description, sharing preview and analytics', date: '20 Dec 2026', file: null },
+  { v: 'B23', label: 'Base and Ripple move to a Tone group; Boost greys out with both lights off', date: '20 Dec 2026', file: 'versions/b23.html' },
+  { v: 'B22', label: 'Sentences: dense tone by font weight; Inter and JetBrains Mono', date: '20 Dec 2026', file: 'versions/b22.html' },
   { v: 'B21', label: 'Outline renamed Stroke, moved to Colour', date: '19 Dec 2026', file: 'versions/b21.html' },
   { v: 'B20', label: 'Outline dithers in its own colour, separate from the fill', date: '19 Dec 2026', file: 'versions/b20.html' },
   { v: 'B19', label: 'Outline on a layer\u2019s shapes, dithered with them', date: '19 Dec 2026', file: 'versions/b19.html' },
