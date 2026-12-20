@@ -28,16 +28,15 @@
 <meta name="twitter:image" content="https://dither.packaging.art/og.png">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Dither Playground", "alternateName": "Free Professional Dithering Tool by Art of Packaging", "url": "https://dither.packaging.art/", "description": "Free professional dithering tool by Art of Packaging. Dither SVG and images live with 30 methods and motion. Export PNG, JPG, GIF, SVG or Webflow embeds.", "image": "https://dither.packaging.art/og.png", "applicationCategory": "DesignApplication", "operatingSystem": "Any", "browserRequirements": "Requires JavaScript", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "featureList": ["30 dithering methods: Bayer, blue noise, error diffusion, halftone, ASCII, sentences", "SVG and image layers with stroke, colour and opacity", "Motion, jitter and breathing effects", "Responsive breakpoints", "Export PNG, JPG, GIF, vector SVG and Webflow embeds"], "creator": {"@type": "Organization", "name": "Art of Packaging", "url": "https://packaging.art/"}}</script>
 <script>
-/* Google Analytics: only on the published site, never in the Claude artifact or on localhost */
+/* Google Tag Manager (GA4 is configured inside the container): only on the published site, never in the Claude artifact, on localhost or in archived copies under /versions/ */
 (function () {
-  var ID = 'G-XXXXXXXXXX';
+  var ID = 'GTM-K4DTK69T';
   window.dpTrack = function () {};
-  if (location.hostname !== 'dither.packaging.art' || location.pathname.indexOf('/versions/') === 0 || window.claude || !/^G-[A-Z0-9]{6,}$/.test(ID) || ID === 'G-XXXXXXXXXX') return;
+  if (location.hostname !== 'dither.packaging.art' || location.pathname.indexOf('/versions/') === 0 || window.claude || !/^GTM-[A-Z0-9]{4,}$/.test(ID)) return;
   window.dataLayer = window.dataLayer || [];
-  function gtag() { dataLayer.push(arguments); }
-  window.gtag = gtag; gtag('js', new Date()); gtag('config', ID);
-  var t = document.createElement('script'); t.async = true; t.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID; document.head.appendChild(t);
-  window.dpTrack = function (n, p) { try { gtag('event', n, p || {}); } catch (e) {} };
+  window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
+  var t = document.createElement('script'); t.async = true; t.src = 'https://www.googletagmanager.com/gtm.js?id=' + ID; document.head.appendChild(t);
+  window.dpTrack = function (n, p) { try { var o = { event: n }; for (var k in p || {}) o[k] = p[k]; window.dataLayer.push(o); } catch (e) {} };
 })();
 </script>
 <meta name="claude:search" content="A browser playground for live dithering of SVG artwork and images. Compositions sit in tabs and share Webflow-style breakpoints whose layout, effects and colours cascade from desktop. Layers move, resize, rotate, reorder and take a stroke traced on their shapes that dithers in its own colour, with 30 methods (Bayer, blue noise, error diffusion, halftone shapes, ASCII, sentences), tone levels, colours with opacity and saved swatches, two-way motion (spotlight, wipe, flowing noise), position jitter (CRT, glitch, shake) and breathing. Sentence dithers can set tone by letter weight. Exports Webflow embeds that switch by screen width, PNG, JPG, GIF and vector SVG. Works on phones. Older versions stay viewable.">
