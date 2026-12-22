@@ -39,6 +39,10 @@ It detects at runtime which environment it is in:
 3. Preview locally with `python3 -m http.server` run in `docs/`. Check every export format.
 4. Commit and push to `main`. GitHub Pages updates within about a minute.
 
+## Embed runtime
+- The embed's "Minify code" option uses `DM_MIN`, a pre-minified copy of the `dm*` functions stored in `docs/index.html`.
+- After changing any `dm*` function, run `npm i --no-save terser && node tools/minify-runtime.mjs`. If skipped, the export falls back to the readable source of the changed functions: larger, not broken.
+
 ## Limits
 - Published site: 1 GB hard limit.
 - Bandwidth: 100 GB per month, soft limit.
