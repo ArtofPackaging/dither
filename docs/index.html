@@ -261,7 +261,7 @@ main{position:fixed;inset:0;background:var(--panel);overflow:hidden}
         <div class="drop" id="drop" hidden>Drop SVG or image to add</div>
       </div>
     </div>
-    <p class="hint" id="hint"><span title="Drag to move, corners to resize, round handle to rotate (Shift snaps 15°). Arrows nudge, Del removes, Ctrl/Cmd+D duplicates. Ctrl/Cmd+C and V copy and paste layers between tabs. Drop or paste SVG or images anywhere."><kbd>[</kbd> <kbd>]</kbd> switch mode · drag to move · corners resize · round handle rotates (<kbd>Shift</kbd> snaps 15°) · arrows nudge · <kbd>Del</kbd> removes · <kbd>Ctrl/Cmd+D</kbd> duplicates · <kbd>Shift</kbd>-click or drag a box to select several · <kbd>Ctrl/Cmd+A</kbd> selects all · double-click a layer name to rename · drag tabs to reorder compositions (<kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd>) · drag layer names to reorder (<kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd>) · switch Desktop and breakpoints in the icon bar (a breakpoint's icon opens its width settings) · <kbd>Ctrl/Cmd+C</kbd> <kbd>V</kbd> copy and paste layers between tabs · drop or paste SVG or images anywhere. Starting layers are samples.</span><button class="ib" id="hintX" aria-label="Hide tips"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></p>
+    <p class="hint" id="hint"><span title="Drag to move, corners to resize, round handle to rotate (Shift snaps 15°). Arrows nudge, Del removes, Ctrl/Cmd+D duplicates. Ctrl/Cmd+C and V copy and paste layers between tabs; add Alt to copy and paste only their settings. Drop or paste SVG or images anywhere."><kbd>[</kbd> <kbd>]</kbd> switch mode · drag to move · corners resize · round handle rotates (<kbd>Shift</kbd> snaps 15°) · arrows nudge · <kbd>Del</kbd> removes · <kbd>Ctrl/Cmd+D</kbd> duplicates · <kbd>Shift</kbd>-click or drag a box to select several · <kbd>Ctrl/Cmd+A</kbd> selects all · double-click a layer name to rename · drag tabs to reorder compositions (<kbd>Alt</kbd>+<kbd>←</kbd> <kbd>→</kbd>) · drag layer names to reorder (<kbd>Alt</kbd>+<kbd>↑</kbd> <kbd>↓</kbd>) · switch Desktop and breakpoints in the icon bar (a breakpoint's icon opens its width settings) · <kbd>Ctrl/Cmd+C</kbd> <kbd>V</kbd> copy and paste layers between tabs · <kbd>Ctrl/Cmd+Alt+C</kbd> <kbd>V</kbd> copy and paste layer settings · drop or paste SVG or images anywhere. Starting layers are samples.</span><button class="ib" id="hintX" aria-label="Hide tips"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></p>
 
 <style>
 aside{top:12px;right:12px;width:min(264px,calc(100% - 24px));overflow:hidden;max-height:calc(100% - 24px);display:flex;flex-direction:column}
@@ -371,7 +371,8 @@ select option{background:var(--bg);color:var(--ink)}
     <div class="pb" id="pb">
     <h2 data-sec="layers">Layers</h2>
     <ul class="lys" id="lys"></ul>
-    <div class="two cp"><button class="b" id="cpCopy" title="Copy selected layers (Ctrl/Cmd+C)">Copy</button><button class="b" id="cpPaste" title="Paste layers (Ctrl/Cmd+V)">Paste</button></div>
+    <div class="two cp"><button class="b" id="cpCopy" title="Copy selected layers (Ctrl/Cmd+C)">Copy layer</button><button class="b" id="cpPaste" title="Paste layers (Ctrl/Cmd+V)">Paste layer</button></div>
+    <div class="two cp" style="margin-top:4px"><button class="b" id="setCopy">Copy settings</button><button class="b" id="setPaste">Paste settings</button></div>
     <button class="b wide" id="expSel" style="margin-top:4px">Export selected</button>
 
     <p class="note" id="noSel">Select a layer on the artboard or in the list to edit its placement, dither, colour and light.</p>
@@ -2555,7 +2556,7 @@ function syncUI() {
   $('undo').disabled = hi <= 0; $('redo').disabled = hi >= hist.length - 1;
   $('applyAll').hidden = S.layers.length < 2;
   $('emptySt').hidden = S.layers.length > 0;
-  $('cpCopy').disabled = !cur(); $('expSel').disabled = !cur();
+  $('cpCopy').disabled = !cur(); setClipUI(); $('expSel').disabled = !cur();
   $('expSel').textContent = SEL.size > 1 ? `Export ${SEL.size} selected` : 'Export selected';
   renderLayers(); fillSel(); drawSel(); renderBp(); paintRanges(); kick();
 }
@@ -2656,12 +2657,41 @@ function copyLayer(e) {
   else { try { navigator.clipboard.writeText(txt).catch(() => {}); } catch (err) {} }
   return true;
 }
-const flash = (b, t) => { const o = b.textContent; b.textContent = t; setTimeout(() => b.textContent = o, 1200); };
+const flash = (b, t) => { if (b._ft) clearTimeout(b._ft); else b._fo = b.textContent; b.textContent = t; b._ft = setTimeout(() => { b.textContent = b._fo; b._ft = 0; }, 1200); };
 addEventListener('copy', e => { if (typing(e.target) || !$('expDlg').hidden || !$('pasteDlg').hidden) return; copyLayer(e); });
 addEventListener('cut', e => { if (typing(e.target) || !$('expDlg').hidden || !$('pasteDlg').hidden) return; if (copyLayer(e)) { S.layers = S.layers.filter(x => !SEL.has(x.id)); S.sel = null; commit(); } });
 $('cpCopy').onclick = () => { if (copyLayer()) flash($('cpCopy'), 'Copied'); };
 $('cpPaste').onclick = () => { if (!pasteClip(clip)) flash($('cpPaste'), 'Nothing copied'); };
 $('cpPaste').disabled = !clip;
+/* settings clipboard: one layer's look (everything in l.d, density, stroke) for pasting onto other layers; placement, name, visibility and artwork stay.
+   Kept apart from the layer clipboard, and read from storage each time so it also works between browser tabs */
+const SETKEY = CLIPKEY + '-settings';
+let setMem = null;
+function setClipGet() { try { const c = JSON.parse(localStorage.getItem(SETKEY)); if (c && c.d) return c; } catch (e) {} return setMem; }
+const opaquePic = l => !!l.raster && !l.alpha;
+function setClipUI() {
+  const c = setClipGet(), l = cur(), n = SEL.size;
+  $('setCopy').disabled = !l; $('setPaste').disabled = !l || !c;
+  $('setCopy').title = (l ? `Copy the settings of “${l.name}”` : 'Copy a layer’s settings') + ': density, dither, colour, stroke, tone and motion, not its position or size (Ctrl/Cmd+Alt+C)';
+  $('setPaste').title = (c ? `Paste the settings of “${c.name}” onto ${n > 1 ? `the ${n} selected layers` : 'the selected layer'}` : 'Copy a layer’s settings first') + ' (Ctrl/Cmd+Alt+V)';
+}
+function copySettings() {
+  const l = cur(); if (!l) return;
+  setMem = clone({ name: l.name, d: l.d, tone: l.tone, opaque: opaquePic(l), ol: l.raster ? null : Object.assign({}, OL0, l.ol, { px: ((l.ol && l.ol.u) || 0) * l.w / l.vw }) });
+  try { localStorage.setItem(SETKEY, JSON.stringify(setMem)); } catch (e) { try { localStorage.removeItem(SETKEY); } catch (err) {} }
+  setClipUI(); flash($('setCopy'), 'Copied');
+}
+function pasteSettings() {
+  const c = setClipGet(), ls = selLayers(); if (!c || !ls.length) return;
+  ls.forEach(l => {
+    const from = l.d.source; l.d = Object.assign({}, DEF, clone(c.d)); l.tone = c.tone;
+    if (opaquePic(l) !== !!c.opaque) l.d.source = from;   // Shape on a picture without transparency is a solid block, so Shape/Tones stays as it was
+    if (c.ol && !l.raster) l.ol = { on: c.ol.on, c: c.ol.c, only: c.ol.only, u: c.ol.px * l.vw / l.w };   // same stroke width in frame units, whatever the layer's size
+  });
+  INK.clear(); commit(); replay(); flash($('setPaste'), ls.length > 1 ? `Pasted to ${ls.length}` : 'Pasted');
+}
+$('setCopy').onclick = copySettings; $('setPaste').onclick = pasteSettings;
+addEventListener('storage', e => { if (e.key === SETKEY) setClipUI(); });
 addEventListener('paste', e => {
   if (typing(e.target)) return;
   const pics = [...(e.clipboardData?.files || [])].filter(f => RASTER.test(f.type));
@@ -2690,6 +2720,7 @@ addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); syncUI(); return; }
   if (!l) return;
+  if (mod && e.altKey && !e.shiftKey && (e.code === 'KeyC' || e.code === 'KeyV')) { e.preventDefault(); e.code === 'KeyC' ? copySettings() : pasteSettings(); return; }   // by key position: Alt changes the character on a Mac
   if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); const made = selLayers().map(o => { dup(o); return S.sel; }); SEL.clear(); made.forEach(id => SEL.add(id)); commit(); return; }
   if (e.key === '[' || e.key === ']') { e.preventDefault(); stepMode(e.key === ']' ? 1 : -1); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); S.layers = S.layers.filter(x => !SEL.has(x.id)); S.sel = null; commit(); return; }
@@ -3854,7 +3885,8 @@ async function connect(hadLocal) {
 
 /* versions: earlier releases are kept as files under versions/ and open full-window over the current one */
 const VERSIONS = [
-  { v: 'B28', label: 'Pop-up buttons stay visible while the content scrolls', date: '23 Dec 2026', file: null },
+  { v: 'B29', label: 'Copy and paste settings between layers', date: '1 Jan 2027', file: null },
+  { v: 'B28', label: 'Pop-up buttons stay visible while the content scrolls', date: '23 Dec 2026', file: 'versions/b28.html' },
   { v: 'B27', label: 'Webflow embed: text colour (currentColor) and variables per colour; different embeds can share a page', date: '23 Dec 2026', file: 'versions/b27.html' },
   { v: 'B26', label: 'Webflow embed: Minify code, on by default', date: '22 Dec 2026', file: 'versions/b26.html' },
   { v: 'B25', label: 'Analytics: clicks through to Art of Packaging', date: '20 Dec 2026', file: 'versions/b25.html' },
