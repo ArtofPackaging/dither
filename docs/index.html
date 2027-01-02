@@ -2488,8 +2488,8 @@ $('olOnly').addEventListener('change', () => { const v = $('olOnly').checked; se
 $('paperOn').addEventListener('change', () => { const l = curEdit(); if (!l) return; l.d.paperOn = $('paperOn').checked; commit(); });
 $('follow').addEventListener('change', () => { const l = curEdit(); if (!l) return; l.d.follow = $('follow').checked; commit(); });
 $('applyAll').onclick = () => {
-  const l = curEdit(); if (!l) return;
-  S.layers.forEach(o => { if (o !== l) o.d = Object.assign({}, l.d, { pat: l.d.pat ? l.d.pat.slice() : null }); });
+  const l = cur(); if (!l) return;
+  applySettings(settingsOf(l), S.layers.filter(o => o !== l));
   commit(); const b = $('applyAll'), t = b.textContent; b.textContent = 'Applied to ' + (S.layers.length - 1) + ' other layer' + (S.layers.length === 2 ? '' : 's'); setTimeout(() => b.textContent = t, 1400);
 };
 
@@ -2675,20 +2675,25 @@ function setClipUI() {
   $('setCopy').title = (l ? `Copy the settings of “${l.name}”` : 'Copy a layer’s settings') + ': density, dither, colour, stroke, tone and motion, not its position or size (Ctrl/Cmd+Alt+C)';
   $('setPaste').title = (c ? `Paste the settings of “${c.name}” onto ${n > 1 ? `the ${n} selected layers` : 'the selected layer'}` : 'Copy a layer’s settings first') + ' (Ctrl/Cmd+Alt+V)';
 }
-function copySettings() {
-  const l = cur(); if (!l) return;
-  setMem = clone({ name: l.name, d: l.d, tone: l.tone, opaque: opaquePic(l), ol: l.raster ? null : Object.assign({}, OL0, l.ol, { px: ((l.ol && l.ol.u) || 0) * l.w / l.vw }) });
-  try { localStorage.setItem(SETKEY, JSON.stringify(setMem)); } catch (e) { try { localStorage.removeItem(SETKEY); } catch (err) {} }
-  setClipUI(); flash($('setCopy'), 'Copied');
-}
-function pasteSettings() {
-  const c = setClipGet(), ls = selLayers(); if (!c || !ls.length) return;
+/* shared by Paste settings and "Apply these settings to all layers", so both always carry the same things */
+function settingsOf(l) { return clone({ name: l.name, d: l.d, tone: l.tone, opaque: opaquePic(l), ol: l.raster ? null : Object.assign({}, OL0, l.ol, { px: ((l.ol && l.ol.u) || 0) * l.w / l.vw }) }); }
+function applySettings(c, ls) {
   ls.forEach(l => {
     const from = l.d.source; l.d = Object.assign({}, DEF, clone(c.d)); l.tone = c.tone;
     if (opaquePic(l) !== !!c.opaque) l.d.source = from;   // Shape on a picture without transparency is a solid block, so Shape/Tones stays as it was
     if (c.ol && !l.raster) l.ol = { on: c.ol.on, c: c.ol.c, only: c.ol.only, u: c.ol.px * l.vw / l.w };   // same stroke width in frame units, whatever the layer's size
   });
-  INK.clear(); commit(); replay(); flash($('setPaste'), ls.length > 1 ? `Pasted to ${ls.length}` : 'Pasted');
+  INK.clear();
+}
+function copySettings() {
+  const l = cur(); if (!l) return;
+  setMem = settingsOf(l);
+  try { localStorage.setItem(SETKEY, JSON.stringify(setMem)); } catch (e) { try { localStorage.removeItem(SETKEY); } catch (err) {} }
+  setClipUI(); flash($('setCopy'), 'Copied');
+}
+function pasteSettings() {
+  const c = setClipGet(), ls = selLayers(); if (!c || !ls.length) return;
+  applySettings(c, ls); commit(); replay(); flash($('setPaste'), ls.length > 1 ? `Pasted to ${ls.length}` : 'Pasted');
 }
 $('setCopy').onclick = copySettings; $('setPaste').onclick = pasteSettings;
 addEventListener('storage', e => { if (e.key === SETKEY) setClipUI(); });
@@ -3885,7 +3890,7 @@ async function connect(hadLocal) {
 
 /* versions: earlier releases are kept as files under versions/ and open full-window over the current one */
 const VERSIONS = [
-  { v: 'B29', label: 'Copy and paste settings between layers', date: '1 Jan 2027', file: null },
+  { v: 'B29', label: 'Copy and paste settings between layers; Apply to all includes stroke and density', date: '2 Jan 2027', file: null },
   { v: 'B28', label: 'Pop-up buttons stay visible while the content scrolls', date: '23 Dec 2026', file: 'versions/b28.html' },
   { v: 'B27', label: 'Webflow embed: text colour (currentColor) and variables per colour; different embeds can share a page', date: '23 Dec 2026', file: 'versions/b27.html' },
   { v: 'B26', label: 'Webflow embed: Minify code, on by default', date: '22 Dec 2026', file: 'versions/b26.html' },
